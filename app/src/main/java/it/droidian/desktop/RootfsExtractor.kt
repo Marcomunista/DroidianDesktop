@@ -27,6 +27,7 @@ object RootfsExtractor {
 
         val root = destination.canonicalFile.toPath()
         val pendingHardLinks = mutableListOf<Pair<Path, Path>>()
+        val pendingSymbolicLinks = mutableListOf<Triple<Path, Path, String>>()
         var files = 0
         var directories = 0
         var links = 0
@@ -44,7 +45,8 @@ object RootfsExtractor {
                             directories++
                         }
                         entry.isSymbolicLink -> {
-                            Files.createDirectories(output.parent)
+                            // Create links only after all regular entries have been extracted.
+                            // This prevents a malicious link from redirecting later file writes.
                             val rawTarget = Paths.get(entry.linkName)
                             val resolved = if (rawTarget.isAbsolute) {
                                 root.resolve(rawTarget.toString().removePrefix("/")).normalize()
@@ -52,8 +54,7 @@ object RootfsExtractor {
                                 output.parent.resolve(rawTarget).normalize()
                             }
                             require(resolved.startsWith(root)) { "Link simbolico fuori dal rootfs: ${entry.name}" }
-                            val relativeTarget = output.parent.relativize(resolved).toString()
-                            Os.symlink(relativeTarget, output.toString())
+                            pendingSymbolicLinks += Triple(output, resolved, entry.name)
                             links++
                         }
                         entry.isLink -> {
@@ -83,9 +84,18 @@ object RootfsExtractor {
             }
 
             pendingHardLinks.forEach { (link, target) ->
+                require(target.startsWith(root)) { "Destinazione hardlink fuori dal rootfs: $target" }
                 require(Files.exists(target)) { "Destinazione hardlink mancante: $target" }
                 Files.createDirectories(link.parent)
                 Files.createLink(link, target)
+            }
+            pendingSymbolicLinks.forEach { (link, target, entryName) ->
+                require(!Files.exists(link, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    "Percorso link già esistente: $entryName"
+                }
+                Files.createDirectories(link.parent)
+                val relativeTarget = link.parent.relativize(target).toString()
+                Os.symlink(relativeTarget, link.toString())
             }
             return Result(files, directories, links, skipped)
         } catch (e: Exception) {
