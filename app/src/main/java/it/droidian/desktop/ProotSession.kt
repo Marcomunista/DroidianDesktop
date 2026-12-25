@@ -113,6 +113,7 @@ class ProotSession(context: Context) {
                 }
                 append("\n[Sessione terminata: $exit]\n")
                 app.stopService(Intent(app, LinuxSessionService::class.java))
+                app.stopService(Intent().setClassName(app.packageName, "com.termux.x11.LorieServerService"))
             }
         }
     }
