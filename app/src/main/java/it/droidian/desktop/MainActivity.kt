@@ -44,12 +44,14 @@ class MainActivity : ComponentActivity() {
     private var checksum by mutableStateOf<String?>(null)
     private var extracted by mutableStateOf(false)
     private var showTerminal by mutableStateOf(false)
+    private var sharedUri by mutableStateOf<Uri?>(null)
     private lateinit var linuxSession: ProotSession
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         linuxSession = ProotSession(this)
         importedFile = File(filesDir, "rootfs/debian-rootfs.tar").takeIf { it.isFile }
+        sharedUri = getSharedPreferences("droidian", MODE_PRIVATE).getString("shared_uri", null)?.let(Uri::parse)
         extracted = false
         setContent {
             MaterialTheme {
@@ -77,6 +79,14 @@ class MainActivity : ComponentActivity() {
                                     if (importedFile?.exists() == true) {
                                         Text("Archivio: ${importedFile?.name}")
                                         checksum?.let { Text("SHA-256: $it") }
+                                    }
+                                    Button(enabled = !busy, onClick = { folderPicker.launch(null) }) {
+                                        Text(if (sharedUri == null) "Scegli cartella condivisa" else "Cambia cartella condivisa")
+                                    }
+                                    Text("Cartella Linux: /mnt/shared")
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(enabled = !busy && sharedUri != null, onClick = { syncSharedFromAndroid() }) { Text("Importa file Android") }
+                                        OutlinedButton(enabled = !busy && sharedUri != null, onClick = { syncSharedToAndroid() }) { Text("Esporta file Linux") }
                                     }
                                     Button(enabled = !busy, onClick = { downloadAndInstallDebian() }) { Text("Installa Debian Bookworm") }
                                     Button(enabled = !busy, onClick = {
@@ -126,6 +136,51 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+
+
+    private fun selectSharedFolder(uri: Uri) {
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+            sharedUri = uri
+            getSharedPreferences("droidian", MODE_PRIVATE).edit().putString("shared_uri", uri.toString()).apply()
+            syncSharedFromAndroid()
+        } catch (e: Exception) {
+            status = "Cartella non accessibile: ${e.message}"
+        }
+    }
+
+    private fun syncSharedFromAndroid() {
+        val uri = sharedUri ?: return
+        lifecycleScope.launch {
+            busy = true
+            try {
+                val count = withContext(Dispatchers.IO) {
+                    FileShare.importFromAndroid(this@MainActivity, uri, File(filesDir, "shared"))
+                }
+                status = "Importati $count elementi Android in /mnt/shared."
+            } catch (e: Exception) {
+                status = "Importazione cartella non riuscita: ${e.message}"
+            } finally { busy = false }
+        }
+    }
+
+    private fun syncSharedToAndroid() {
+        val uri = sharedUri ?: return
+        lifecycleScope.launch {
+            busy = true
+            try {
+                val count = withContext(Dispatchers.IO) {
+                    FileShare.exportToAndroid(this@MainActivity, File(filesDir, "shared"), uri)
+                }
+                status = "Esportati $count elementi Linux nella cartella Android."
+            } catch (e: Exception) {
+                status = "Esportazione cartella non riuscita: ${e.message}"
+            } finally { busy = false }
+        }
+    }
 
     private fun downloadAndInstallDebian() {
         lifecycleScope.launch {
