@@ -58,6 +58,9 @@ class MainActivity : ComponentActivity() {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) importArchive(uri)
                 }
+                val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+                    if (uri != null) selectSharedFolder(uri)
+                }
                 Surface(Modifier.fillMaxSize()) {
                     if (showTerminal) {
                         LinuxTerminalPanel(linuxSession, onExit = { showTerminal = false })
