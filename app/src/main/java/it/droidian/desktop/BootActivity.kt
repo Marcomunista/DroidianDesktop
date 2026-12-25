@@ -66,7 +66,7 @@ class BootActivity : ComponentActivity() {
 
                 status = "Avvio della sessione Linux…"
                 val current = ProotSession(this@BootActivity)
-                activeSession = current
+                retainedSession = current
                 val service = Intent(this@BootActivity, LinuxSessionService::class.java)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
                 current.start()
@@ -132,16 +132,9 @@ class BootActivity : ComponentActivity() {
     }
 
     companion object {
-        @Volatile private var activeSession: ProotSession? = null
-        private var activeSessionRef: ProotSession?
-            get() = activeSession
-            set(value) { activeSession = value }
+        @Volatile private var retainedSession: ProotSession? = null
 
         private const val ROOTFS_URL = "https://github.com/termux/proot-distro/releases/download/v4.7.0/debian-bookworm-aarch64-pd-v4.7.0.tar.xz"
         private const val ROOTFS_SHA256 = "4baa32280cc70b67e2c650777c1d974349f0cdf23afaabc305ad3bc6182b8df8"
     }
-
-    private var activeSession: ProotSession?
-        get() = activeSessionRef
-        set(value) { activeSessionRef = value }
 }
