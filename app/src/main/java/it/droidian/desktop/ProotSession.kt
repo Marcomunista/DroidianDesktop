@@ -221,7 +221,7 @@ class ProotSession(context: Context) {
         resolv.writeText(dns.joinToString("") { "nameserver $it\n" })
     }
 }
-}vnc_ok" -ne 1 ]; then
+            if [ "${'$'}vnc_ok" -ne 1 ]; then
               echo "DROIDIAN_DESKTOP_ERROR_$token: TigerVNC non apre la porta 5901."
               cat /root/.vnc/*.log 2>/dev/null || true
               exit 1
@@ -297,7 +297,7 @@ class ProotSession(context: Context) {
         resolv.writeText(dns.joinToString("") { "nameserver $it\n" })
     }
 }
-}web_ok" -ne 1 ]; then
+            if [ "${'$'}web_ok" -ne 1 ]; then
               echo "DROIDIAN_DESKTOP_ERROR_$token: websockify non apre la porta 6080."
               cat /tmp/websockify.log 2>/dev/null || true
               exit 1
@@ -361,7 +361,7 @@ class ProotSession(context: Context) {
         resolv.writeText(dns.joinToString("") { "nameserver $it\n" })
     }
 }
-}vnc_ok" -ne 1 ]; then
+            if [ "${'$'}vnc_ok" -ne 1 ]; then
               echo "DROIDIAN_DESKTOP_ERROR_$token: TigerVNC non apre la porta 5901."
               cat /root/.vnc/*.log 2>/dev/null || true
               exit 1
