@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   assemble-debug:
     runs-on: ubuntu-latest
@@ -51,6 +55,19 @@ jobs:
 
       - name: Run unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
+
+      - name: Verify native runtime is packaged for ARM64
+        shell: bash
+        run: |
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          for lib in libproot.so libproot-loader.so libproot-loader32.so libpty.so; do
+            unzip -l "$APK" | grep -q "lib/arm64-v8a/$lib" || {
+              echo "Missing native library in APK: $lib" >&2
+              exit 1
+            }
+          done
+          echo "ARM64 PRoot, loaders and PTY are packaged."
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
