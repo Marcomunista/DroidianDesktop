@@ -9,6 +9,8 @@ import android.util.Base64
 import android.os.ParcelFileDescriptor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -116,74 +118,40 @@ class ProotSession(context: Context) {
     }
 
 
-    fun installDesktopPackages() {
-        send("export DEBIAN_FRONTEND=noninteractive; apt-get update && apt-get install -y xfce4 dbus-x11 tigervnc-standalone-server tigervnc-tools novnc websockify")
+    /** Install a native X11 desktop in Debian without VNC or user-entered shell commands. */
+    suspend fun prepareDesktop() {
+        val marker = "DROIDIAN_XFCE_READY_" + java.util.UUID.randomUUID().toString().replace("-", "")
+        send(
+            "export DEBIAN_FRONTEND=noninteractive; " +
+                "if ! command -v startxfce4 >/dev/null 2>&1 || [ ! -d /usr/share/X11/xkb ]; then " +
+                "apt-get update && apt-get install -y xfce4 dbus-x11 xkb-data fonts-dejavu-core xterm; " +
+                "fi; result=\$?; echo $marker:\$result"
+        )
+        val outputAtCompletion = withTimeout(20 * 60 * 1000L) {
+            output.first { it.contains(marker) }
+        }
+        val resultLine = outputAtCompletion.lineSequence().lastOrNull { it.contains(marker) }
+        val result = resultLine?.substringAfter("$marker:")?.trim()?.toIntOrNull()
+        check(result == 0) {
+            "Preparazione XFCE/XKB non riuscita (codice ${result ?: "sconosciuto"})."
+        }
     }
 
-    fun startDesktop(): Pair<String, String> {
-        val alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
-        val random = java.security.SecureRandom()
-        val password = (1..8).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
-        val token = (1..12).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
-        val script = """
-            set -eu
-            trap 'echo "DROIDIAN_DESKTOP_ERROR_$token: preparazione desktop interrotta."' EXIT
-            export DEBIAN_FRONTEND=noninteractive
-            if ! command -v tigervncserver >/dev/null 2>&1 || ! command -v websockify >/dev/null 2>&1 || [ ! -x /usr/bin/startxfce4 ]; then
-              echo "Droidian: preparo automaticamente XFCE, TigerVNC e noVNC (solo la prima volta)..."
-              apt-get update
-              apt-get install -y xfce4 dbus-x11 tigervnc-standalone-server tigervnc-tools novnc websockify
-            fi
-            mkdir -p /etc /root/.vnc
-            touch /etc/hosts
-            grep -qE '(^|[[:space:]])localhost([[:space:]]|$)' /etc/hosts || printf '127.0.0.1 localhost\n' >> /etc/hosts
-            current_host="$(hostname 2>/dev/null | tr -cd 'A-Za-z0-9.-' | cut -c1-64)"
-            [ -n "${'$'}current_host" ] || current_host=droidian
-            grep -qE '(^|[[:space:]])droidian([[:space:]]|$)' /etc/hosts || printf '127.0.1.1 %s droidian\n' "${'$'}current_host" >> /etc/hosts
-            printf 'droidian\n' > /etc/hostname
-            echo "Droidian: preparo TigerVNC..."
-            tigervncserver -kill :1 >/dev/null 2>&1 || true
-            if [ -f /tmp/droidian-websockify.pid ]; then
-              kill "$(cat /tmp/droidian-websockify.pid)" >/dev/null 2>&1 || true
-              rm -f /tmp/droidian-websockify.pid
-            fi
-            printf '%s' '$password' | vncpasswd -f > /root/.vnc/passwd
-            chmod 600 /root/.vnc/passwd
-            printf '%s\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' 'exec dbus-run-session -- startxfce4' > /root/.vnc/xstartup
-            chmod 700 /root/.vnc/xstartup
-            test -s /root/.vnc/xstartup
-            /bin/sh -n /root/.vnc/xstartup
-            chmod +x /root/.vnc/xstartup
-            tigervncserver :1 -localhost yes -geometry 1280x800 -depth 24 -SecurityTypes VncAuth -PasswordFile /root/.vnc/passwd
-            echo "Droidian: attendo la porta VNC 5901..."
-            vnc_ok=0
-            for i in {1..30}; do
-              if ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then vnc_ok=1; break; fi
-              sleep 1
-            done
-            if [ "${'$'}vnc_ok" -ne 1 ]; then
-              echo "DROIDIAN_DESKTOP_ERROR_$token: TigerVNC non apre la porta 5901."
-              cat /root/.vnc/*.log 2>/dev/null || true
-              exit 1
-            fi
-            echo "Droidian: avvio noVNC/websockify..."
-            (websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901 >/tmp/websockify.log 2>&1 & echo $! > /tmp/droidian-websockify.pid)
-            web_ok=0
-            for i in {1..20}; do
-              if ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then web_ok=1; break; fi
-              sleep 1
-            done
-            if [ "${'$'}web_ok" -ne 1 ]; then
-              echo "DROIDIAN_DESKTOP_ERROR_$token: websockify non apre la porta 6080."
-              cat /tmp/websockify.log 2>/dev/null || true
-              exit 1
-            fi
-            trap - EXIT
-            echo "DROIDIAN_DESKTOP_READY_$token"
-        """.trimIndent()
-        val encoded = Base64.encodeToString(script.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-        send("echo '$encoded' | base64 -d > /tmp/droidian-start-desktop.sh && bash /tmp/droidian-start-desktop.sh")
-        return password to token
+    /** Paths as seen by Android and by Debian through PRoot's rootfs mapping. */
+    fun lorieServerPaths(): Pair<String, String> {
+        val tmp = File(rootfs, "tmp").apply { mkdirs() }
+        val xkb = File(rootfs, "usr/share/X11/xkb")
+        check(xkb.isDirectory) { "Debian non contiene /usr/share/X11/xkb (pacchetto xkb-data mancante)." }
+        return tmp.absolutePath to xkb.absolutePath
+    }
+
+    /** Start XFCE on the embedded X server's local display socket. */
+    fun startDesktopSession() {
+        send(
+            "for i in {1..90}; do [ -S /tmp/.X11-unix/X0 ] && break; sleep 1; done; " +
+                "if [ ! -S /tmp/.X11-unix/X0 ]; then echo 'Droidian: server X11 non disponibile.'; exit 1; fi; " +
+                "export DISPLAY=:0; exec dbus-run-session -- startxfce4"
+        )
     }
 
     fun send(command: String) {
