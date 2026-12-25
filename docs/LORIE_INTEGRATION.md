@@ -56,6 +56,8 @@ The first adapter can deliberately omit optional Termux-only UI (extra-keys bar,
 
 ### Server bridge remains a separate blocker
 
+The app-owned AIDL client now uses the upstream Binder descriptor `com.termux.x11.ICmdEntryInterface` and preserves the upstream transaction order (`getXConnection`, `getLogcatOutput`, `reportFatalError`, `windowChanged`, `cursorWindowChanged`, `isProbing`, `probeDrawn`). This replaces the earlier Droidian-only `it.droidian.desktop.lorie.ILorieServer` descriptor, which could not interoperate with an unmodified upstream endpoint. The Kotlin connection wrapper now binds to the compatible generated interface. This is protocol alignment only: there is still no in-app `ICmdEntryInterface.Stub`, no native X-server launcher, and no Lorie JNI library packaged.
+
 The view's two surface callbacks are not a complete server API. Upstream `MainActivity.connectToService(IBinder)` obtains the command-entry service, attaches the X connection FD to `LorieView`, then calls `sendSurface()` and `reloadPreferences()`. `CmdEntryPoint` creates the ACTION_START intent targeted at the upstream application ID, and `LorieApp` receives it and tracks pending Binder connections. A single-APK implementation must replace this package-targeted broadcast with a Droidian-owned in-process/service bridge and define FD ownership, reconnection, and shutdown explicitly. Merely making the view compile will not start an X server.
 
 ## Integration milestones
