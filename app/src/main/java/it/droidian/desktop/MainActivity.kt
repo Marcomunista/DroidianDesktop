@@ -32,6 +32,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : ComponentActivity() {
     private var status by mutableStateOf("Pronto. Importa un archivio rootfs Debian ARM64 per iniziare.")
@@ -74,6 +76,7 @@ class MainActivity : ComponentActivity() {
                                         Text("Archivio: ${importedFile?.name}")
                                         checksum?.let { Text("SHA-256: $it") }
                                     }
+                                    Button(enabled = !busy, onClick = { downloadAndInstallDebian() }) { Text("Installa Debian Bookworm") }
                                     Button(enabled = !busy, onClick = {
                                         picker.launch(arrayOf("application/x-tar", "application/gzip", "application/x-xz", "application/octet-stream", "*/*"))
                                     }) { Text("Importa archivio Debian") }
@@ -119,6 +122,74 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+
+    private fun downloadAndInstallDebian() {
+        lifecycleScope.launch {
+            busy = true
+            status = "Download Debian Bookworm ARM64 e verifica SHA-256…"
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val dir = File(filesDir, "rootfs").apply { mkdirs() }
+                    val temp = File(dir, "debian-bookworm-arm64.tar.xz.part")
+                    val target = File(dir, "debian-bookworm-arm64.tar.xz")
+                    val connection = (URL(DEBIAN_ROOTFS_URL).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 20_000
+                        readTimeout = 120_000
+                        instanceFollowRedirects = true
+                        requestMethod = "GET"
+                    }
+                    try {
+                        require(connection.responseCode in 200..299) { "Download HTTP ${connection.responseCode}" }
+                        connection.inputStream.buffered().use { input ->
+                            temp.outputStream().buffered().use { output ->
+                                val buffer = ByteArray(64 * 1024)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    output.write(buffer, 0, count)
+                                }
+                            }
+                        }
+                    } finally {
+                        connection.disconnect()
+                    }
+                    val hash = digestFile(temp)
+                    require(hash.equals(DEBIAN_ROOTFS_SHA256, ignoreCase = true)) {
+                        "SHA-256 non corrispondente: download rifiutato."
+                    }
+                    if (!temp.renameTo(target)) {
+                        temp.copyTo(target, overwrite = true)
+                        temp.delete()
+                    }
+                    val extraction = RootfsExtractor.extract(target, File(filesDir, "debian-rootfs"))
+                    val validation = RootfsValidator.validate(File(filesDir, "debian-rootfs"))
+                    require(validation.valid) { validation.message }
+                    Triple(target, hash, Pair(extraction, validation))
+                }
+                importedFile = result.first
+                checksum = result.second
+                extracted = true
+                status = "Debian Bookworm ARM64 installato e verificato. ${result.third.second.message} Ora puoi avviare Debian."
+            } catch (e: Exception) {
+                extracted = false
+                status = "Installazione Debian non riuscita: ${e.message ?: e.javaClass.simpleName}"
+            } finally { busy = false }
+        }
+    }
+
+    private fun digestFile(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun importArchive(uri: Uri) {
@@ -190,6 +261,12 @@ class MainActivity : ComponentActivity() {
         checksum = null
         extracted = false
         status = "Archivio e rootfs estratto rimossi dalla memoria privata dell'app."
+    }
+
+
+    companion object {
+        private const val DEBIAN_ROOTFS_URL = "https://github.com/termux/proot-distro/releases/download/v4.7.0/debian-bookworm-aarch64-pd-v4.7.0.tar.xz"
+        private const val DEBIAN_ROOTFS_SHA256 = "4baa32280cc70b67e2c650777c1d974349f0cdf23afaabc305ad3bc6182b8df8"
     }
 
     override fun onDestroy() {
