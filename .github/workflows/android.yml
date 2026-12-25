@@ -67,6 +67,21 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: Patch embedded Lorie loader source path
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("third_party/termux-x11/lorie/build.gradle")
+          source = path.read_text()
+          old = "-DLOADER=$rootDir/shell-loader/src/main/c/loader.cpp"
+          new = "-DLOADER=${projectDir.parentFile}/shell-loader/src/main/c/loader.cpp"
+          if source.count(old) != 1:
+              raise SystemExit("Expected upstream Lorie loader path was not found exactly once; refusing an unsafe patch.")
+          path.write_text(source.replace(old, new))
+          print("Lorie loader path now resolves relative to the embedded Lorie module.")
+          PY
+
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug
 
