@@ -4,3 +4,5 @@ project(droidian_pty C)
 add_library(pty SHARED pty.c)
 find_library(android-lib android)
 target_link_libraries(pty ${android-lib})
+
+target_link_options(pty PRIVATE "-Wl,-z,max-page-size=16384")
