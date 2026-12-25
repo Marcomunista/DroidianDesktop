@@ -16,8 +16,8 @@ concurrency:
 
 jobs:
   build:
-    # Google's Linux NDK toolchain is hosted as linux-x86_64. Compile here,
-    # while keeping the Android target ABI explicitly arm64-v8a.
+    # Build both the shipping ARM64 ABI and x86_64, which lets CI boot the
+    # official x86_64 Android emulator and exercise the installed application.
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -59,11 +59,11 @@ jobs:
           yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "platform-tools" "ndk;29.0.14206865" "cmake;3.31.6"
 
-      - name: Build PRoot ARM64 runtime
+      - name: Build PRoot ARM64 and x86_64 runtimes
         env:
           ANDROID_HOME: ${{ env.ANDROID_HOME }}
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
-          ABIS: arm64-v8a
+          ABIS: arm64-v8a x86_64
         run: bash scripts/proot/build.sh
 
       - name: Set up Gradle
@@ -92,7 +92,7 @@ jobs:
       - name: Run unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
 
-      - name: Verify native runtime is packaged and 16 KB aligned
+      - name: Verify ARM64 and x86_64 native runtimes are packaged and 16 KB aligned
         shell: bash
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
@@ -102,37 +102,38 @@ jobs:
           apk = sys.argv[1]
           libs = ("libproot.so", "libproot-loader.so", "libproot-loader32.so", "libpty.so", "libXlorie.so")
           with zipfile.ZipFile(apk) as archive:
-              for name in libs:
-                  member = "lib/arm64-v8a/" + name
-                  data = archive.read(member)
-                  with tempfile.NamedTemporaryFile() as f:
-                      f.write(data)
-                      f.flush()
-                      output = subprocess.check_output(["readelf", "-lW", f.name], text=True)
-                  alignments = [int(line.split()[-1], 0) for line in output.splitlines()
-                                if line.strip().startswith("LOAD ")]
-                  if not alignments or min(alignments) < 16384:
-                      raise SystemExit(f"{name} is missing PT_LOAD segments aligned to 16 KB: {alignments}")
-          print("ARM64 PRoot, loaders, PTY and embedded Lorie X server are packaged and 16 KB aligned.")
+              for abi in ("arm64-v8a", "x86_64"):
+                  for name in libs:
+                      member = f"lib/{abi}/{name}"
+                      data = archive.read(member)
+                      with tempfile.NamedTemporaryFile() as f:
+                          f.write(data)
+                          f.flush()
+                          output = subprocess.check_output(["readelf", "-lW", f.name], text=True)
+                      alignments = [int(line.split()[-1], 0) for line in output.splitlines()
+                                    if line.strip().startswith("LOAD ")]
+                      if not alignments or min(alignments) < 16384:
+                          raise SystemExit(f"{member} is missing PT_LOAD segments aligned to 16 KB: {alignments}")
+          print("ARM64 and x86_64 PRoot, loaders, PTY and Lorie libraries are packaged and 16 KB aligned.")
           PY
 
-      - name: Stage APKs for ARM64 device testing
+      - name: Stage multi-ABI APKs for CI emulator and ARM64 phone
         shell: bash
         run: |
           mkdir -p artifacts/apks
           cp app/build/outputs/apk/debug/app-debug.apk artifacts/apks/app-debug.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk artifacts/apks/app-debug-androidTest.apk
 
-      - name: Upload APKs for ARM64 device testing
+      - name: Upload APKs for emulator smoke test
         uses: actions/upload-artifact@v4
         with:
           name: arm64-test-apks
           path: artifacts/apks/*.apk
           if-no-files-found: error
 
-  arm64-e2e:
+  android-emulator-smoke:
     needs: build
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04
     steps:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
@@ -145,12 +146,12 @@ jobs:
           name: arm64-test-apks
           path: artifacts/apks
 
-      - name: End-to-end test on ARM64 Android emulator
+      - name: Android x86_64 launcher smoke test
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           target: google_apis
-          arch: arm64-v8a
+          arch: x86_64
           profile: pixel_2
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
           disable-animations: true
@@ -188,7 +189,7 @@ jobs:
           path: artifacts/
           if-no-files-found: ignore
 
-      - name: Publish tested debug APK
+      - name: Publish APK after Android emulator smoke test
         if: success()
         uses: actions/upload-artifact@v4
         with:
