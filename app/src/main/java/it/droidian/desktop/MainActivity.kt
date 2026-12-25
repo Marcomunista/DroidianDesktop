@@ -379,6 +379,10 @@ private fun LinuxTerminalPanel(session: ProotSession, onExit: () -> Unit) {
             }) { Text("Invia") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(enabled = running, onClick = { runCatching { session.sendControl(3) } }) { Text("Ctrl+C") }
+            OutlinedButton(enabled = running, onClick = { runCatching { session.sendControl(4) } }) { Text("Ctrl+D") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(enabled = running, onClick = { runCatching { session.installDesktopPackages() } }) {
                 Text("Installa XFCE + VNC")
             }
