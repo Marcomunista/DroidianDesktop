@@ -14,13 +14,8 @@
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:supportsRtl="true">
         <activity android:name=".DesktopActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
-        <service android:name=".LinuxSessionService" android:exported="false" android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-started Debian Linux terminal and desktop session" />
-        </service>
         <activity
-            android:name=".MainActivity"
+            android:name=".BootActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true">
             <intent-filter>
@@ -28,6 +23,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service android:name=".LinuxSessionService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started Debian Linux desktop session" />
+        </service>
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false" />
         <service
             android:name="com.termux.x11.LorieServerService"
             android:exported="false"
@@ -37,7 +41,7 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-started embedded Debian X11 display server" />
         </service>
-        <activity android:name="com.termux.x11.MainActivity">
+        <activity android:name="com.termux.x11.MainActivity" android:exported="false">
             <intent-filter tools:node="remove">
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
