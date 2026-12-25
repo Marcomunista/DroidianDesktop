@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -379,25 +380,13 @@ private fun LinuxTerminalPanel(session: ProotSession, onExit: () -> Unit) {
     val output by session.output.collectAsState()
     val running by session.running.collectAsState()
     var command by remember { mutableStateOf("") }
-    var pendingDesktopPassword by remember { mutableStateOf<String?>(null) }
-    var pendingDesktopToken by remember { mutableStateOf<String?>(null) }
+    var desktopStarting by remember { mutableStateOf(false) }
+    var desktopError by remember { mutableStateOf<String?>(null) }
     val scroll = rememberScrollState()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     LaunchedEffect(output) { scroll.animateScrollTo(scroll.maxValue) }
     LaunchedEffect(running) { if (!running) context.stopService(Intent(context, LinuxSessionService::class.java)) }
-    LaunchedEffect(output, pendingDesktopToken) {
-        val token = pendingDesktopToken
-        if (token != null && output.contains("DROIDIAN_DESKTOP_READY_$token")) {
-            context.startActivity(Intent(context, DesktopActivity::class.java)
-                .putExtra(DesktopActivity.EXTRA_PASSWORD, pendingDesktopPassword))
-            pendingDesktopToken = null
-            pendingDesktopPassword = null
-        }
-        if (token != null && output.contains("DROIDIAN_DESKTOP_ERROR_$token")) {
-            pendingDesktopToken = null
-            pendingDesktopPassword = null
-        }
-    }
     Column(
         Modifier.fillMaxSize().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -428,21 +417,38 @@ private fun LinuxTerminalPanel(session: ProotSession, onExit: () -> Unit) {
             OutlinedButton(enabled = running, onClick = { runCatching { session.sendControl(4) } }) { Text("Ctrl+D") }
         }
         Button(
-            enabled = running && pendingDesktopToken == null,
+            enabled = running && !desktopStarting,
             modifier = Modifier.fillMaxWidth(),
             onClick = {
-                runCatching {
-                    val (password, token) = session.startDesktop()
-                    pendingDesktopPassword = password
-                    pendingDesktopToken = token
-                }.onFailure { error ->
-                    pendingDesktopToken = null
-                    pendingDesktopPassword = null
+                desktopStarting = true
+                desktopError = null
+                scope.launch {
+                    try {
+                        // Installa i componenti desktop in Debian senza richiedere
+                        // all'utente di impartire comandi Bash.
+                        session.prepareDesktop()
+                        val (tmpDir, xkbRoot) = session.lorieServerPaths()
+                        val serverIntent = Intent(context, com.termux.x11.LorieServerService::class.java)
+                            .putExtra(com.termux.x11.LorieServerService.EXTRA_TMP_DIR, tmpDir)
+                            .putExtra(com.termux.x11.LorieServerService.EXTRA_XKB_ROOT, xkbRoot)
+                        ContextCompat.startForegroundService(context, serverIntent)
+
+                        // Apri l'host Android nativo upstream: non usare più WebView/noVNC.
+                        context.startActivity(
+                            Intent().setClassName(context.packageName, "com.termux.x11.MainActivity")
+                        )
+                        session.startDesktopSession()
+                    } catch (error: Exception) {
+                        desktopError = error.message ?: error.javaClass.simpleName
+                    } finally {
+                        desktopStarting = false
+                    }
                 }
             }
         ) {
-            Text(if (pendingDesktopToken == null) "Avvia desktop" else "Preparazione desktop…")
+            Text(if (desktopStarting) "Avvio desktop…" else "Avvia desktop nativo")
         }
+        desktopError?.let { Text("Avvio desktop non riuscito: $it", color = MaterialTheme.colorScheme.error) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { session.stop(); onExit() }) { Text("Ferma Debian") }
             OutlinedButton(onClick = onExit) { Text("Torna alla dashboard") }
