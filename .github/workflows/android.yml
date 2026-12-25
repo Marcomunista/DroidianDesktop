@@ -56,18 +56,29 @@ jobs:
       - name: Run unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
 
-      - name: Verify native runtime is packaged for ARM64
+      - name: Verify native runtime is packaged and 16 KB aligned
         shell: bash
         run: |
           APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$APK"
-          for lib in libproot.so libproot-loader.so libproot-loader32.so libpty.so; do
-            unzip -l "$APK" | grep -q "lib/arm64-v8a/$lib" || {
-              echo "Missing native library in APK: $lib" >&2
-              exit 1
-            }
-          done
-          echo "ARM64 PRoot, loaders and PTY are packaged."
+          python3 - "$APK" <<'PY'
+          import subprocess, sys, tempfile, zipfile
+          apk = sys.argv[1]
+          libs = ("libproot.so", "libproot-loader.so", "libproot-loader32.so", "libpty.so")
+          with zipfile.ZipFile(apk) as archive:
+              for name in libs:
+                  member = "lib/arm64-v8a/" + name
+                  data = archive.read(member)
+                  with tempfile.NamedTemporaryFile() as f:
+                      f.write(data)
+                      f.flush()
+                      output = subprocess.check_output(["readelf", "-lW", f.name], text=True)
+                  alignments = [int(line.split()[-1], 0) for line in output.splitlines()
+                                if line.strip().startswith("LOAD ")]
+                  if not alignments or min(alignments) < 16384:
+                      raise SystemExit(f"{name} is missing PT_LOAD segments aligned to 16 KB: {alignments}")
+          print("ARM64 PRoot, loaders and PTY are packaged and 16 KB aligned.")
+          PY
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
