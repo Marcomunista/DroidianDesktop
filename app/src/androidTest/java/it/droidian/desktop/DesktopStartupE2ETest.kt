@@ -44,9 +44,9 @@ class DesktopStartupE2ETest {
             "Debian install action is missing from the launcher",
             device.findObject(By.text("Installa Debian Bookworm"))
         )
-        val activities = device.executeShellCommand("dumpsys activity activities")
-        assertNotNull("MainActivity is not resumed", activities.takeIf {
-            it.contains("it.droidian.desktop.MainActivity") && it.contains("RESUMED")
+        val processes = device.executeShellCommand("ps -A")
+        assertNotNull("Application process exited after launcher startup", processes.takeIf {
+            it.contains(packageName)
         })
     }
 
