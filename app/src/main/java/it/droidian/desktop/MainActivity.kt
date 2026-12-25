@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         linuxSession = ProotSession(this)
         importedFile = File(filesDir, "rootfs/debian-rootfs.tar").takeIf { it.isFile }
+            ?: File(filesDir, "rootfs/debian-bookworm-arm64.tar.xz").takeIf { it.isFile }
         sharedUri = getSharedPreferences("droidian", MODE_PRIVATE).getString("shared_uri", null)?.let(Uri::parse)
         extracted = false
         setContent {
