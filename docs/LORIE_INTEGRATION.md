@@ -30,6 +30,12 @@ The relevant implementation is larger than a view class:
 
 Therefore, importing only `LorieView.java`, or packaging the shell-loader, is insufficient. The shell-loader route expects a separately installed `com.termux.x11` package and is explicitly excluded from the single-APK design.
 
+## Droidian host contract scaffold
+
+A first app-owned contract now exists at `app/src/main/java/it/droidian/desktop/lorie/LorieHost.kt` (commit `4df8ac894a0dd535675e925aa4c3d7b1c121fb03`). It defines the callbacks for both Android surfaces, key dispatch, input-device refresh, optional extra-key handling, DeX detection, and immutable display/renderer settings. The display settings resolver mirrors Lorie's scaled/exact/custom sizing policy, including the custom-mode fallback and CVT width rounding. Unit tests cover the resolution policy (commit `f6bfd2008ba76736bbeb7b3da2eae0ed0c225141`).
+
+**Scope warning:** this is the Droidian-side interface and tested policy only. The upstream `LorieView` has not yet been copied or changed to consume it, and no Lorie JNI/native library is packaged by this step. It is an executable integration seam, not a desktop implementation or a claim that the view is already decoupled.
+
 ## LorieView host contract (source audit at pinned commit)
 
 A direct source audit of `LorieView.java` at the pinned upstream commit confirms that its Activity coupling is concentrated in a finite host contract, but it is not just a surface callback:
