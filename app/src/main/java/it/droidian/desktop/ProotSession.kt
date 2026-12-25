@@ -149,7 +149,10 @@ class ProotSession(context: Context) {
             fi
             printf '%s' '$password' | vncpasswd -f > /root/.vnc/passwd
             chmod 600 /root/.vnc/passwd
-            printf '%s\\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' 'exec dbus-run-session -- startxfce4' > /root/.vnc/xstartup
+            printf '%s\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' 'exec dbus-run-session -- startxfce4' > /root/.vnc/xstartup
+            chmod 700 /root/.vnc/xstartup
+            test -s /root/.vnc/xstartup
+            /bin/sh -n /root/.vnc/xstartup
             chmod +x /root/.vnc/xstartup
             tigervncserver :1 -localhost yes -geometry 1280x800 -depth 24 -SecurityTypes VncAuth -PasswordFile /root/.vnc/passwd
             echo "Droidian: attendo la porta VNC 5901..."
