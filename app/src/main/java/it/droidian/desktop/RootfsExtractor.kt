@@ -37,6 +37,7 @@ object RootfsExtractor {
                 while (true) {
                     val entry = tar.nextTarEntry ?: break
                     val output = safePath(root, entry.name)
+                    if (output == root && !entry.isDirectory) error("Voce root non valida nell'archivio: ${entry.name}")
                     when {
                         entry.isDirectory -> {
                             Files.createDirectories(output)
@@ -88,7 +89,7 @@ object RootfsExtractor {
         val relative = Paths.get(name)
         require(!relative.isAbsolute) { "Percorso assoluto non consentito nell'archivio: $name" }
         val result = root.resolve(relative).normalize()
-        require(result.startsWith(root) && result != root) { "Percorso non valido nell'archivio: $name" }
+        require(result.startsWith(root)) { "Percorso non valido nell'archivio: $name" }
         return result
     }
 
