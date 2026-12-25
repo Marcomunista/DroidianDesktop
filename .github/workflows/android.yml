@@ -116,13 +116,18 @@ jobs:
           print("ARM64 PRoot, loaders, PTY and embedded Lorie X server are packaged and 16 KB aligned.")
           PY
 
+      - name: Stage APKs for ARM64 device testing
+        shell: bash
+        run: |
+          mkdir -p artifacts/apks
+          cp app/build/outputs/apk/debug/app-debug.apk artifacts/apks/app-debug.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk artifacts/apks/app-debug-androidTest.apk
+
       - name: Upload APKs for ARM64 device testing
         uses: actions/upload-artifact@v4
         with:
           name: arm64-test-apks
-          path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          path: artifacts/apks/*.apk
           if-no-files-found: error
 
   arm64-e2e:
