@@ -20,7 +20,9 @@ android {
 
     buildFeatures { compose = true }
 
-    packaging { jniLibs { useLegacyPackaging = true } }\n\n    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.31.6" } }
+    packaging { jniLibs { useLegacyPackaging = true } }
+
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.31.6" } }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
