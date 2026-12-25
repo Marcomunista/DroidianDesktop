@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,13 +20,12 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -44,53 +44,75 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        linuxSession = ProotSession(this)\n        importedFile = File(filesDir, "rootfs/debian-rootfs.tar").takeIf { it.isFile }
+        linuxSession = ProotSession(this)
+        importedFile = File(filesDir, "rootfs/debian-rootfs.tar").takeIf { it.isFile }
         extracted = false
         setContent {
             MaterialTheme {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) importArchive(uri)
                 }
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    Column(
-                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Text("Droidian Desktop", style = MaterialTheme.typography.headlineLarge)
-                        Text("Ambiente Debian rootless per Android")
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Ambiente Debian", style = MaterialTheme.typography.titleLarge)
-                                Text(if (extracted) "Rootfs estratto nella memoria privata" else if (importedFile?.exists() == true) "Archivio rootfs importato" else "Nessun rootfs installato")
-                                if (importedFile?.exists() == true) {
-                                    Text("Archivio: ${importedFile?.name}")
-                                    checksum?.let { Text("SHA-256: $it") }
-                                }
-                                Button(enabled = !busy, onClick = {
-                                    picker.launch(arrayOf("application/x-tar", "application/gzip", "application/x-xz", "application/octet-stream", "*/*"))
-                                }) { Text("Importa archivio Debian") }
-                                Button(enabled = !busy && importedFile?.exists() == true && !extracted, onClick = { extractRootfs() }) {
-                                    Text("Estrai rootfs")
-                                }
-                                Button(enabled = extracted && File(applicationInfo.nativeLibraryDir, "libproot.so").isFile, onClick = {\n                                    try { linuxSession.start(); showTerminal = true }\n                                    catch (e: Exception) { status = "Avvio Debian non riuscito: ${e.message}" }\n                                }) { Text("Avvia Debian") }\n                                OutlinedButton(enabled = !busy && (importedFile?.exists() == true || extracted), onClick = {
-                                    Text("Rimuovi rootfs")
+                Surface(Modifier.fillMaxSize()) {
+                    if (showTerminal) {
+                        LinuxTerminalPanel(linuxSession, onExit = { showTerminal = false })
+                    } else {
+                        Column(
+                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text("Droidian Desktop", style = MaterialTheme.typography.headlineLarge)
+                            Text("Debian ARM64 rootless per Android")
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Ambiente Debian", style = MaterialTheme.typography.titleLarge)
+                                    Text(
+                                        if (extracted) "Rootfs Debian estratto e verificato"
+                                        else if (importedFile?.exists() == true) "Archivio rootfs importato"
+                                        else "Nessun rootfs installato"
+                                    )
+                                    if (importedFile?.exists() == true) {
+                                        Text("Archivio: ${importedFile?.name}")
+                                        checksum?.let { Text("SHA-256: $it") }
+                                    }
+                                    Button(enabled = !busy, onClick = {
+                                        picker.launch(arrayOf("application/x-tar", "application/gzip", "application/x-xz", "application/octet-stream", "*/*"))
+                                    }) { Text("Importa archivio Debian") }
+                                    Button(enabled = !busy && importedFile?.exists() == true && !extracted, onClick = { extractRootfs() }) {
+                                        Text("Estrai rootfs")
+                                    }
+                                    Button(
+                                        enabled = extracted && File(applicationInfo.nativeLibraryDir, "libproot.so").isFile,
+                                        onClick = {
+                                            try {
+                                                linuxSession.start()
+                                                showTerminal = true
+                                            } catch (e: Exception) {
+                                                status = "Avvio Debian non riuscito: ${e.message}"
+                                            }
+                                        }
+                                    ) { Text("Avvia Debian") }
+                                    OutlinedButton(
+                                        enabled = !busy && (importedFile?.exists() == true || extracted),
+                                        onClick = { removeRootfs() }
+                                    ) { Text("Rimuovi rootfs") }
                                 }
                             }
-                        }
-                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Stato", style = MaterialTheme.typography.titleMedium)
-                                Text(status)
+                            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Stato", style = MaterialTheme.typography.titleMedium)
+                                    Text(status)
+                                }
                             }
-                        }
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Componenti", style = MaterialTheme.typography.titleMedium)
-                                Text("Importazione archivio e SHA-256: disponibili")
-                                Text("Estrazione tar, tar.gz e tar.xz: disponibile in questa build")
-                                Text("Runtime PRoot e shell Bash: da integrare")
-                                Text("APT, XFCE e display esterno: da integrare e verificare")
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Componenti", style = MaterialTheme.typography.titleMedium)
+                                    Text("Importazione e controllo SHA-256: disponibili")
+                                    Text("Estrazione TAR/TAR.GZ/TAR.XZ e verifica ARM64: disponibili")
+                                    Text(if (File(applicationInfo.nativeLibraryDir, "libproot.so").isFile) "PRoot ARM64: presente" else "PRoot ARM64: non incluso in questa installazione")
+                                    Text("Bash: sessione avviata tramite PRoot. Terminale grafico PTY e desktop XFCE sono in sviluppo.")
+                                    Text("APT e rete: disponibili nella sessione se il rootfs Debian è completo e la connessione Android è attiva.")
+                                }
                             }
                         }
                     }
@@ -145,10 +167,7 @@ class MainActivity : ComponentActivity() {
             status = "Estrazione del rootfs in corso. Archivi grandi possono richiedere diversi minuti…"
             try {
                 val result = withContext(Dispatchers.IO) {
-                    RootfsExtractor.extract(
-                        requireNotNull(importedFile),
-                        File(filesDir, "debian-rootfs")
-                    )
+                    RootfsExtractor.extract(requireNotNull(importedFile), File(filesDir, "debian-rootfs"))
                 }
                 val validation = RootfsValidator.validate(File(filesDir, "debian-rootfs"))
                 extracted = validation.valid
@@ -172,8 +191,12 @@ class MainActivity : ComponentActivity() {
         extracted = false
         status = "Archivio e rootfs estratto rimossi dalla memoria privata dell'app."
     }
-}
 
+    override fun onDestroy() {
+        if (isFinishing) linuxSession.stop()
+        super.onDestroy()
+    }
+}
 
 @Composable
 private fun LinuxTerminalPanel(session: ProotSession, onExit: () -> Unit) {
