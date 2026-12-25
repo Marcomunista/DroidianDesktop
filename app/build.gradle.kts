@@ -18,7 +18,10 @@ android {
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        aidl = true
+    }
 
     packaging { jniLibs { useLegacyPackaging = true } }
 
