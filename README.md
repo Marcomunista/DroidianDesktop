@@ -9,6 +9,7 @@ App Android rootless per Debian ARM64, PRoot e desktop XFCE.
 - PRoot ARM64 compilato dai sorgenti upstream con NDK; binario e loader inclusi nell'APK.
 - Bash avviato su PTY nativo, con sessione persistente e controlli da interfaccia.
 - Permesso Internet e DNS Android trasferito nel rootfs.
+- Selezione di una cartella Android via SAF, bind in Debian su `/mnt/shared` e sincronizzazione manuale in entrambe le direzioni.
 - Installazione guidata di XFCE, TigerVNC, noVNC e websockify tramite APT.
 - Visualizzazione desktop noVNC integrata; se Android espone un display di presentazione, viene aperta anche una finestra desktop esterna.
 
