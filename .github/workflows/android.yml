@@ -46,6 +46,10 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The legacy "tools" package has been removed from Google's SDK repository.
+          # Install only platform-tools here; cmdline-tools are provisioned by the action.
+          packages: 'platform-tools'
 
       - name: Accept Android SDK licenses and install toolchains
         shell: bash
