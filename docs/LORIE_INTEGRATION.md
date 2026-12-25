@@ -113,3 +113,19 @@ The single-APK implementation therefore needs a defined app-internal Binder/serv
 ### Decision before coding
 
 Do not vendor only `LorieView.java` and do not add a facade `MainActivity` with placeholder methods. The next implementation unit must include the Java host adapter, the JNI Activity-reference removal in `activity.cpp`, the command-entry service bridge, and native build integration as one coherent change. Until that unit exists, the existing VNC/noVNC route remains the only runnable desktop path in the APK.
+
+
+## Droidian-owned Binder/FD client bridge (first implementation)
+
+The app now contains an AIDL contract at `app/src/main/aidl/it/droidian/desktop/lorie/ILorieServer.aidl` and a Kotlin client/lifecycle adapter at `LorieServerConnection.kt`. AIDL generation is explicitly enabled in the app Gradle configuration.
+
+The adapter implements the Android-side protocol boundary:
+
+- accepts a server Binder supplied by the future in-app launcher;
+- links a Binder death recipient and rejects stale disconnect notifications;
+- obtains logcat and X-connection `ParcelFileDescriptor` instances and transfers their raw descriptors with `detachFd()`;
+- documents that the native callbacks take ownership and must close each FD;
+- publishes both main and cursor surfaces after connection and supports replay after resize/view recreation;
+- separates display-client detach from server/session shutdown, so detaching the UI does not implicitly terminate Debian or the X server.
+
+**Integration boundary:** this is a concrete Android client-side Binder/FD component, not yet a running server. No native `CmdEntryPoint` implementation is currently creating an `ILorieServer.Stub`, no native callbacks are wired to `LorieView`, and the AIDL bridge is not yet invoked by the desktop Activity or Linux session service. The next code unit must implement the server-side Binder endpoint and native FD/surface callbacks, then connect this adapter to a real LorieView fork. CI must validate AIDL generation/compilation before treating this seam as build-verified.
