@@ -1,0 +1,110 @@
+package it.droidian.desktop
+
+import android.system.Os
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+
+/**
+ * Extracts ordinary files, directories and links from tar, tar.gz and tar.xz.
+ * Device nodes and FIFOs are deliberately omitted: PRoot environments should
+ * bind Android's /dev instead of creating device nodes in app storage.
+ */
+object RootfsExtractor {
+    data class Result(val files: Int, val directories: Int, val links: Int, val skippedSpecial: Int)
+
+    fun extract(archive: File, destination: File): Result {
+        require(archive.isFile && archive.length() > 0) { "Archivio non valido." }
+        if (destination.exists()) destination.deleteRecursively()
+        require(destination.mkdirs()) { "Impossibile creare la directory rootfs." }
+
+        val root = destination.canonicalFile.toPath()
+        val pendingHardLinks = mutableListOf<Pair<Path, Path>>()
+        var files = 0
+        var directories = 0
+        var links = 0
+        var skipped = 0
+
+        try {
+            openTar(archive).use { tar ->
+                while (true) {
+                    val entry = tar.nextTarEntry ?: break
+                    val output = safePath(root, entry.name)
+                    when {
+                        entry.isDirectory -> {
+                            Files.createDirectories(output)
+                            directories++
+                        }
+                        entry.isSymbolicLink -> {
+                            Files.createDirectories(output.parent)
+                            val rawTarget = Paths.get(entry.linkName)
+                            val resolved = if (rawTarget.isAbsolute) {
+                                root.resolve(rawTarget.toString().removePrefix("/")).normalize()
+                            } else {
+                                output.parent.resolve(rawTarget).normalize()
+                            }
+                            require(resolved.startsWith(root)) { "Link simbolico fuori dal rootfs: ${entry.name}" }
+                            val relativeTarget = output.parent.relativize(resolved).toString()
+                            Os.symlink(relativeTarget, output.toString())
+                            links++
+                        }
+                        entry.isLink -> {
+                            val target = safePath(root, entry.linkName)
+                            Files.createDirectories(output.parent)
+                            pendingHardLinks += output to target
+                            links++
+                        }
+                        entry.isFile -> {
+                            Files.createDirectories(output.parent)
+                            Files.newOutputStream(output).use { out -> tar.copyTo(out) }
+                            runCatching { Os.chmod(output.toString(), entry.mode and 0x1ff) }
+                            files++
+                        }
+                        else -> skipped++
+                    }
+                }
+            }
+
+            pendingHardLinks.forEach { (link, target) ->
+                require(Files.exists(target)) { "Destinazione hardlink mancante: $target" }
+                Files.createDirectories(link.parent)
+                Files.createLink(link, target)
+            }
+            return Result(files, directories, links, skipped)
+        } catch (e: Exception) {
+            destination.deleteRecursively()
+            throw e
+        }
+    }
+
+    private fun safePath(root: Path, name: String): Path {
+        val relative = Paths.get(name)
+        require(!relative.isAbsolute) { "Percorso assoluto non consentito nell'archivio: $name" }
+        val result = root.resolve(relative).normalize()
+        require(result.startsWith(root) && result != root) { "Percorso non valido nell'archivio: $name" }
+        return result
+    }
+
+    private fun openTar(file: File): TarArchiveInputStream {
+        val buffered = BufferedInputStream(FileInputStream(file))
+        buffered.mark(8)
+        val magic = ByteArray(6)
+        val count = buffered.read(magic)
+        buffered.reset()
+        val decoded: InputStream = when {
+            count >= 2 && magic[0] == 0x1f.toByte() && magic[1] == 0x8b.toByte() ->
+                GzipCompressorInputStream(buffered)
+            count >= 6 && magic.contentEquals(byteArrayOf(0xfd.toByte(), 0x37, 0x7a, 0x58, 0x5a, 0x00)) ->
+                XZCompressorInputStream(buffered)
+            else -> buffered
+        }
+        return TarArchiveInputStream(decoded)
+    }
+}
