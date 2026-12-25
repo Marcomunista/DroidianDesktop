@@ -8,7 +8,7 @@
 # directly, so it runs the same in Git Bash on Windows and on Linux/macOS CI.
 #
 #   scripts/proot/build.sh                 # all ABIs
-#   ABIS=arm64-v8a scripts/proot/build.sh  # just one
+#   ABIS="arm64-v8a x86_64" scripts/proot/build.sh  # CI test and target ABIs
 #
 # Env: ANDROID_NDK_HOME (or ANDROID_HOME + NDK_VERSION), ABIS, JOBS.
 set -euo pipefail
