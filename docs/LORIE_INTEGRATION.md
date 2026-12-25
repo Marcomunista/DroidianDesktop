@@ -30,10 +30,32 @@ The relevant implementation is larger than a view class:
 
 Therefore, importing only `LorieView.java`, or packaging the shell-loader, is insufficient. The shell-loader route expects a separately installed `com.termux.x11` package and is explicitly excluded from the single-APK design.
 
+## LorieView host contract (source audit at pinned commit)
+
+A direct source audit of `LorieView.java` at the pinned upstream commit confirms that its Activity coupling is concentrated in a finite host contract, but it is not just a surface callback:
+
+| Concern | Current upstream dependency | Droidian host seam required |
+|---|---|---|
+| Main-thread dispatch | `MainActivity.handler` | Main-thread `Handler` supplied by the host |
+| Main/cursor surfaces | `windowChanged(Surface)`, `cursorWindowChanged(Surface)` | Surface sink that forwards both surfaces to the active X-server connection |
+| Input routing | `handleKey(KeyEvent)`; `mInputHandler.refreshInputDevices()` | Key dispatcher plus input-device refresh callback |
+| Extra-keys behavior | `mExtraKeys.withoutCtrlAlt()`, `unsetSpecialKeys()`, `useTermuxEKBarBehaviour` | Optional extra-keys controller; no-op implementation when the bar is absent |
+| Display configuration | `displayResolutionMode`, `displayScale`, `displayResolutionExact`, `displayResolutionCustom`, `adjustResolution`, `displayStretch` | Immutable display-settings snapshot, read on layout/resize |
+| Renderer/input preferences | `displayFilteringMode`, `zoomFollowsCursor`, `hardwareKbdScancodesWorkaround`, `clipboardEnable`, `enforceCharBasedInput` | Immutable renderer/input-settings snapshot |
+| Display classification | `SamsungDexUtils.checkDeXEnabled(activity)` | Host query for DeX state (false on unsupported devices) |
+
+This gives a concrete extraction boundary: introduce a small `LorieHost` interface and inject it into a Droidian-owned copy/fork of `LorieView`. Do not retain `MainActivity.findActivity(context)` or static access to the upstream Activity. Keep Android framework responsibilities (IME, clipboard, `SurfaceView`, `Choreographer`) inside the view; route only app/session responsibilities through the host.
+
+The first adapter can deliberately omit optional Termux-only UI (extra-keys bar, DeX-specific classification) while preserving keyboard dispatch, surface lifecycle, input-device refresh, and settings. The view must also stop destroying its native context merely because the Android view detaches if the X session is expected to survive Activity recreation; that lifecycle needs an explicit attach/detach versus server-connect/disconnect contract.
+
+### Server bridge remains a separate blocker
+
+The view's two surface callbacks are not a complete server API. Upstream `MainActivity.connectToService(IBinder)` obtains the command-entry service, attaches the X connection FD to `LorieView`, then calls `sendSurface()` and `reloadPreferences()`. `CmdEntryPoint` creates the ACTION_START intent targeted at the upstream application ID, and `LorieApp` receives it and tracks pending Binder connections. A single-APK implementation must replace this package-targeted broadcast with a Droidian-owned in-process/service bridge and define FD ownership, reconnection, and shutdown explicitly. Merely making the view compile will not start an X server.
+
 ## Integration milestones
 
 1. **Vendor and audit upstream sources.** DONE: pin the upstream repository as a submodule at an exact commit. NEXT: initialize its nested submodules, inventory their licenses, and include GPL-3.0 license text, copyright notices, source modifications and all required third-party notices before distributing a combined APK.
-2. **Decouple the Android host contract.** First extract the small set of services LorieView currently obtains from MainActivity (surface callbacks, input dispatch, preferences, keyboard helpers and lifecycle) behind a Droidian-owned host interface. Do not copy the 1,416-line upstream Activity wholesale into the app. Add a focused testable LorieView host adapter and preserve the upstream native JNI contract.
+2. **Decouple the Android host contract.** NEXT: fork/copy LorieView into a Droidian-owned source set and inject the audited LorieHost contract above. Add unit tests for settings mapping and host callbacks; preserve the upstream native JNI method signatures. Keep Termux-only extra-keys and DeX behavior optional.
 3. **Build the native server in this app.** Adapt the Lorie Gradle/CMake module to DroidianDesktop's application ID and NDK/toolchain. Remove assumptions that a second Termux:X11 APK or shell-loader is installed.
 4. **Create an in-app server lifecycle.** Start and stop the native X server under the user-started Linux session service. Replace the external ACTION_START/package broadcast dependency with an in-process or app-internal Binder/FD bridge. Preserve the upstream ownership/lifecycle guarantees for FDs and server shutdown.
 5. **Embed the native display.** Add a desktop Activity/Compose AndroidView backed by LorieView and connect it to the in-app server. Keep Android input, resize, density and keyboard handling.
@@ -53,4 +75,4 @@ Therefore, importing only `LorieView.java`, or packaging the shell-loader, is in
 
 ## Current blocker / engineering note
 
-Lorie's view and X server communicate through a server-side Binder interface and file descriptors. The upstream launcher/service path is designed around the Termux:X11 application. The integration task is to adapt that server lifecycle and transport to DroidianDesktop without relying on the companion package. This is the first implementation milestone; UI-only embedding of LorieView must not be treated as a working desktop.
+Lorie's view and X server communicate through a server-side Binder interface and file descriptors. The upstream launcher/service path is designed around the Termux:X11 application. The integration task has now been split into two independently testable seams: (1) the LorieView-to-Android-host contract, audited above, and (2) the native server Binder/FD lifecycle. Neither seam has yet been implemented in the app; the current APK remains preparatory only.
