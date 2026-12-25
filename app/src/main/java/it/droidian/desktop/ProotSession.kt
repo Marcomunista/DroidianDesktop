@@ -144,6 +144,15 @@ class ProotSession(context: Context) {
         }
     }
 
+    fun sendControl(asciiCode: Int) {
+        require(asciiCode in 1..31) { "Codice di controllo non valido." }
+        synchronized(inputLock) {
+            check(_running.value && masterFd >= 0) { "Debian non è in esecuzione." }
+            terminalInput?.write(byteArrayOf(asciiCode.toByte()))
+            terminalInput?.flush()
+        }
+    }
+
     @Synchronized
     fun stop() {
         val currentPid = pid
