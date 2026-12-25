@@ -131,7 +131,7 @@ class ProotSession(context: Context) {
             echo "Droidian: preparo TigerVNC..."
             tigervncserver -kill :1 >/dev/null 2>&1 || true
             if [ -f /tmp/droidian-websockify.pid ]; then
-              kill "$(cat /tmp/droidian-websockify.pid)" >/dev/null 2>&1 || true
+              kill "${'(cat /tmp/droidian-websockify.pid)"}(cat /tmp/droidian-websockify.pid)" >/dev/null 2>&1 || true
               rm -f /tmp/droidian-websockify.pid
             fi
             printf '%s' '$password' | vncpasswd -f > /root/.vnc/passwd
@@ -140,24 +140,22 @@ class ProotSession(context: Context) {
             chmod +x /root/.vnc/xstartup
             tigervncserver :1 -localhost yes -geometry 1280x800 -depth 24 -SecurityTypes VncAuth -PasswordFile /root/.vnc/passwd
             echo "Droidian: attendo la porta VNC 5901..."
-            vnc_ok=0
             for i in {1..30}; do
-              if ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then vnc_ok=1; break; fi
+              if ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then break; fi
               sleep 1
             done
-            if [ "$vnc_ok" -ne 1 ]; then
+            if ! ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then
               echo "DROIDIAN_DESKTOP_ERROR_$token: TigerVNC non apre la porta 5901."
               cat /root/.vnc/*.log 2>/dev/null || true
               exit 1
             fi
             echo "Droidian: avvio noVNC/websockify..."
             (websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901 >/tmp/websockify.log 2>&1 & echo $! > /tmp/droidian-websockify.pid)
-            web_ok=0
             for i in {1..20}; do
-              if ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then web_ok=1; break; fi
+              if ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then break; fi
               sleep 1
             done
-            if [ "$web_ok" -ne 1 ]; then
+            if ! ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then
               echo "DROIDIAN_DESKTOP_ERROR_$token: websockify non apre la porta 6080."
               cat /tmp/websockify.log 2>/dev/null || true
               exit 1
