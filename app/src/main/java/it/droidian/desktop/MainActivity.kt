@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
                                     Text("Importazione e controllo SHA-256: disponibili")
                                     Text("Estrazione TAR/TAR.GZ/TAR.XZ e verifica ARM64: disponibili")
                                     Text(if (File(applicationInfo.nativeLibraryDir, "libproot.so").isFile) "PRoot ARM64: presente" else "PRoot ARM64: non incluso in questa installazione")
-                                    Text("Bash: sessione avviata tramite PRoot. Terminale grafico PTY e desktop XFCE sono in sviluppo.")
+                                    Text("Bash su PTY nativo: integrato. Emulatore ANSI completo: da completare.")
                                     Text("APT e rete: disponibili nella sessione se il rootfs Debian è completo e la connessione Android è attiva.")
                                 }
                             }
