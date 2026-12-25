@@ -358,10 +358,25 @@ private fun LinuxTerminalPanel(session: ProotSession, onExit: () -> Unit) {
     val output by session.output.collectAsState()
     val running by session.running.collectAsState()
     var command by remember { mutableStateOf("") }
+    var pendingDesktopPassword by remember { mutableStateOf<String?>(null) }
+    var pendingDesktopToken by remember { mutableStateOf<String?>(null) }
     val scroll = rememberScrollState()
     val context = LocalContext.current
     LaunchedEffect(output) { scroll.animateScrollTo(scroll.maxValue) }
     LaunchedEffect(running) { if (!running) context.stopService(Intent(context, LinuxSessionService::class.java)) }
+    LaunchedEffect(output, pendingDesktopToken) {
+        val token = pendingDesktopToken
+        if (token != null && output.contains("DROIDIAN_DESKTOP_READY_$token")) {
+            context.startActivity(Intent(context, DesktopActivity::class.java)
+                .putExtra(DesktopActivity.EXTRA_PASSWORD, pendingDesktopPassword))
+            pendingDesktopToken = null
+            pendingDesktopPassword = null
+        }
+        if (token != null && output.contains("DROIDIAN_DESKTOP_ERROR_$token")) {
+            pendingDesktopToken = null
+            pendingDesktopPassword = null
+        }
+    }
     Column(
         Modifier.fillMaxSize().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -395,14 +410,13 @@ private fun LinuxTerminalPanel(session: ProotSession, onExit: () -> Unit) {
             Button(enabled = running, onClick = { runCatching { session.installDesktopPackages() } }) {
                 Text("Installa XFCE + VNC")
             }
-            Button(enabled = running, onClick = {
+            Button(enabled = running && pendingDesktopToken == null, onClick = {
                 runCatching {
-                    val password = session.startDesktop()
-                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                        context.startActivity(Intent(context, DesktopActivity::class.java).putExtra(DesktopActivity.EXTRA_PASSWORD, password))
-                    }, 3500)
+                    val (password, token) = session.startDesktop()
+                    pendingDesktopPassword = password
+                    pendingDesktopToken = token
                 }
-            }) { Text("Avvia desktop") }
+            }) { Text(if (pendingDesktopToken == null) "Avvia desktop" else "Avvio desktop…") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { session.stop(); onExit() }) { Text("Ferma Debian") }
