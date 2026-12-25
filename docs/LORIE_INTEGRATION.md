@@ -140,3 +140,12 @@ The root Gradle build now includes the pinned upstream `:lorie` Android library 
 CI installs the native build prerequisites (Bison, patch, Python) and now requires `libXlorie.so` to be present in the ARM64 APK with 16 KB PT_LOAD alignment, alongside the existing PRoot libraries. The library manifest also contributes the upstream receiver and Lorie activities; the Droidian launcher activity remains the app's own launcher.
 
 This is the first attempt to compile and package the actual upstream X server as part of the single APK. It does not yet wire the Debian session launcher to start the X server, does not embed a `LorieView` in the Droidian desktop screen, and does not establish that the server renders on a physical device. CI results must be checked before claiming the native library is packaged successfully.
+
+
+## In-process server launch wiring (implementation, CI pending)
+
+The app now contains `com.termux.x11.LorieServerService`, declared in the isolated Android process `:lorie`. Its starter loads the upstream `libXlorie.so`, constructs the upstream `CmdEntryPoint` (which owns the native X-server Binder endpoint and ACTION_START broadcast), and uses the upstream `LorieApp` receiver/Activity path to attach the display surface. The server process is deliberately separate because upstream `lorieStartServer()` calls `exit(dix_main(...))` from its server thread; that must never terminate the Droidian UI process.
+
+A small JNI helper compiled into the app's `libpty.so` sets `TMPDIR` and `XKB_CONFIG_ROOT` to the Android-visible paths inside the Debian rootfs. Debian preparation now installs XFCE, dbus-x11, xkb-data, fonts and xterm automatically; the launch flow starts the Lorie service and upstream native display Activity, then starts XFCE on `:0`. The old VNC/noVNC implementation has not been deleted yet, but this new launch path no longer invokes it.
+
+Important verification boundary: the code is committed, but the latest GitHub Actions run must compile the integrated Gradle/native modules before this wiring can be considered build-valid. Even a successful CI build only proves compilation and packaging, not that the X server starts or that the Nothing Phone 3a Lite renders a usable surface. Device validation remains outstanding.
