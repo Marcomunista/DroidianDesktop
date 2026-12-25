@@ -138,8 +138,8 @@ class ProotSession(context: Context) {
             touch /etc/hosts
             grep -qE '(^|[[:space:]])localhost([[:space:]]|$)' /etc/hosts || printf '127.0.0.1 localhost\n' >> /etc/hosts
             current_host="$(hostname 2>/dev/null | tr -cd 'A-Za-z0-9.-' | cut -c1-64)"
-            [ -n "$current_host" ] || current_host=droidian
-            grep -qE '(^|[[:space:]])droidian([[:space:]]|$)' /etc/hosts || printf '127.0.1.1 %s droidian\n' "$current_host" >> /etc/hosts
+            [ -n "${'$'}current_host" ] || current_host=droidian
+            grep -qE '(^|[[:space:]])droidian([[:space:]]|$)' /etc/hosts || printf '127.0.1.1 %s droidian\n' "${'$'}current_host" >> /etc/hosts
             printf 'droidian\n' > /etc/hostname
             echo "Droidian: preparo TigerVNC..."
             tigervncserver -kill :1 >/dev/null 2>&1 || true
