@@ -19,9 +19,6 @@ object FileShare {
         var count = 0
         source.listFiles().forEach { child ->
             val safeName = child.name?.replace(Regex("[^A-Za-z0-9._ -]"), "_")?.take(128)?.takeIf { it.isNotBlank() && it != "." && it != ".." } ?: return@forEach
-            if (Files.isSymbolicLink(child.toPath())) return@forEach
-            val canonical = child.canonicalFile
-            if (!canonical.toPath().startsWith(source.canonicalFile.toPath())) return@forEach
             if (child.isDirectory) {
                 count += copyInto(context, child, File(target, safeName).apply { mkdirs() })
             } else if (child.isFile) {
@@ -43,6 +40,8 @@ object FileShare {
     private fun copyOut(context: Context, source: File, target: DocumentFile): Int {
         var count = 0
         source.listFiles()?.forEach { child ->
+            if (Files.isSymbolicLink(child.toPath())) return@forEach
+            if (!child.canonicalFile.toPath().startsWith(source.canonicalFile.toPath())) return@forEach
             if (child.isDirectory) {
                 val dir = target.findFile(child.name) ?: target.createDirectory(child.name)
                     ?: error("Impossibile creare la cartella ${child.name}")
