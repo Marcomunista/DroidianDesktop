@@ -132,6 +132,709 @@ class ProotSession(context: Context) {
             tigervncserver -kill :1 >/dev/null 2>&1 || true
             if [ -f /tmp/droidian-websockify.pid ]; then
               kill "${'
+            printf '%s' '$password' | vncpasswd -f > /root/.vnc/passwd
+            chmod 600 /root/.vnc/passwd
+            printf '%s\\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' 'exec dbus-run-session -- startxfce4' > /root/.vnc/xstartup
+            chmod +x /root/.vnc/xstartup
+            tigervncserver :1 -localhost yes -geometry 1280x800 -depth 24 -SecurityTypes VncAuth -PasswordFile /root/.vnc/passwd
+            echo "Droidian: attendo la porta VNC 5901..."
+            for i in {1..30}; do
+              if ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if ! ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then
+              echo "DROIDIAN_DESKTOP_ERROR_$token: TigerVNC non apre la porta 5901."
+              cat /root/.vnc/*.log 2>/dev/null || true
+              exit 1
+            fi
+            echo "Droidian: avvio noVNC/websockify..."
+            (websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901 >/tmp/websockify.log 2>&1 & echo $! > /tmp/droidian-websockify.pid)
+            for i in {1..20}; do
+              if ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if ! ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then
+              echo "DROIDIAN_DESKTOP_ERROR_$token: websockify non apre la porta 6080."
+              cat /tmp/websockify.log 2>/dev/null || true
+              exit 1
+            fi
+            echo "DROIDIAN_DESKTOP_READY_$token"
+        """.trimIndent()
+        val encoded = Base64.encodeToString(script.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        send("echo '$encoded' | base64 -d > /tmp/droidian-start-desktop.sh && bash /tmp/droidian-start-desktop.sh")
+        return password to token
+    }
+
+    fun send(command: String) {
+        require(command.isNotBlank()) { "Inserisci un comando." }
+        synchronized(inputLock) {
+            check(_running.value && masterFd >= 0) { "Debian non è in esecuzione." }
+            terminalInput?.write((command + "\n").toByteArray(Charsets.UTF_8))
+            terminalInput?.flush()
+        }
+    }
+
+    fun sendControl(asciiCode: Int) {
+        require(asciiCode in 1..31) { "Codice di controllo non valido." }
+        synchronized(inputLock) {
+            check(_running.value && masterFd >= 0) { "Debian non è in esecuzione." }
+            terminalInput?.write(byteArrayOf(asciiCode.toByte()))
+            terminalInput?.flush()
+        }
+    }
+
+    @Synchronized
+    fun stop() {
+        val currentPid = pid
+        if (currentPid == 0) return
+        runCatching {
+            synchronized(inputLock) {
+                terminalInput?.write("exit\n".toByteArray(Charsets.UTF_8))
+                terminalInput?.flush()
+            }
+        }
+        io.execute {
+            Thread.sleep(800)
+            if (pid == currentPid) Process.killProcess(currentPid)
+        }
+    }
+
+    private fun append(text: String) {
+        val clean = text.replace(Regex("\u001B\\[[0-?]*[ -/]*[@-~]"), "")
+        _output.value = (_output.value + clean).takeLast(120_000)
+    }
+
+    private fun writeDns() {
+        val servers = runCatching {
+            val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val props: LinkProperties? = cm.getLinkProperties(cm.activeNetwork)
+            props?.dnsServers?.mapNotNull { it.hostAddress }.orEmpty()
+        }.getOrDefault(emptyList())
+        val dns = servers.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }.distinct()
+        val etc = File(rootfs, "etc").apply { mkdirs() }
+        val resolv = File(etc, "resolv.conf")
+        if (Files.isSymbolicLink(resolv.toPath())) resolv.delete()
+        resolv.writeText(dns.joinToString("") { "nameserver $it\n" })
+    }
+}
+}(cat /tmp/droidian-websockify.pid)" >/dev/null 2>&1 || true
+              rm -f /tmp/droidian-websockify.pid
+            fi
+            printf '%s' '$password' | vncpasswd -f > /root/.vnc/passwd
+            chmod 600 /root/.vnc/passwd
+            printf '%s\\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' 'exec dbus-run-session -- startxfce4' > /root/.vnc/xstartup
+            chmod +x /root/.vnc/xstartup
+            tigervncserver :1 -localhost yes -geometry 1280x800 -depth 24 -SecurityTypes VncAuth -PasswordFile /root/.vnc/passwd
+            echo "Droidian: attendo la porta VNC 5901..."
+            for i in {1..30}; do
+              if ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if ! ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then
+              echo "DROIDIAN_DESKTOP_ERROR_$token: TigerVNC non apre la porta 5901."
+              cat /root/.vnc/*.log 2>/dev/null || true
+              exit 1
+            fi
+            echo "Droidian: avvio noVNC/websockify..."
+            (websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901 >/tmp/websockify.log 2>&1 & echo $! > /tmp/droidian-websockify.pid)
+            for i in {1..20}; do
+              if ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if ! ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then
+              echo "DROIDIAN_DESKTOP_ERROR_$token: websockify non apre la porta 6080."
+              cat /tmp/websockify.log 2>/dev/null || true
+              exit 1
+            fi
+            echo "DROIDIAN_DESKTOP_READY_$token"
+        """.trimIndent()
+        val encoded = Base64.encodeToString(script.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        send("echo '$encoded' | base64 -d > /tmp/droidian-start-desktop.sh && bash /tmp/droidian-start-desktop.sh")
+        return password to token
+    }
+
+    fun send(command: String) {
+        require(command.isNotBlank()) { "Inserisci un comando." }
+        synchronized(inputLock) {
+            check(_running.value && masterFd >= 0) { "Debian non è in esecuzione." }
+            terminalInput?.write((command + "\n").toByteArray(Charsets.UTF_8))
+            terminalInput?.flush()
+        }
+    }
+
+    fun sendControl(asciiCode: Int) {
+        require(asciiCode in 1..31) { "Codice di controllo non valido." }
+        synchronized(inputLock) {
+            check(_running.value && masterFd >= 0) { "Debian non è in esecuzione." }
+            terminalInput?.write(byteArrayOf(asciiCode.toByte()))
+            terminalInput?.flush()
+        }
+    }
+
+    @Synchronized
+    fun stop() {
+        val currentPid = pid
+        if (currentPid == 0) return
+        runCatching {
+            synchronized(inputLock) {
+                terminalInput?.write("exit\n".toByteArray(Charsets.UTF_8))
+                terminalInput?.flush()
+            }
+        }
+        io.execute {
+            Thread.sleep(800)
+            if (pid == currentPid) Process.killProcess(currentPid)
+        }
+    }
+
+    private fun append(text: String) {
+        val clean = text.replace(Regex("\u001B\\[[0-?]*[ -/]*[@-~]"), "")
+        _output.value = (_output.value + clean).takeLast(120_000)
+    }
+
+    private fun writeDns() {
+        val servers = runCatching {
+            val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val props: LinkProperties? = cm.getLinkProperties(cm.activeNetwork)
+            props?.dnsServers?.mapNotNull { it.hostAddress }.orEmpty()
+        }.getOrDefault(emptyList())
+        val dns = servers.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }.distinct()
+        val etc = File(rootfs, "etc").apply { mkdirs() }
+        val resolv = File(etc, "resolv.conf")
+        if (Files.isSymbolicLink(resolv.toPath())) resolv.delete()
+        resolv.writeText(dns.joinToString("") { "nameserver $it\n" })
+    }
+}
+ }(cat /tmp/droidian-websockify.pid)" >/dev/null 2>&1 || true
+              rm -f /tmp/droidian-websockify.pid
+            fi
+            printf '%s' '$password' | vncpasswd -f > /root/.vnc/passwd
+            chmod 600 /root/.vnc/passwd
+            printf '%s\\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' 'exec dbus-run-session -- startxfce4' > /root/.vnc/xstartup
+            chmod +x /root/.vnc/xstartup
+            tigervncserver :1 -localhost yes -geometry 1280x800 -depth 24 -SecurityTypes VncAuth -PasswordFile /root/.vnc/passwd
+            echo "Droidian: attendo la porta VNC 5901..."
+            for i in {1..30}; do
+              if ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if ! ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then
+              echo "DROIDIAN_DESKTOP_ERROR_$token: TigerVNC non apre la porta 5901."
+              cat /root/.vnc/*.log 2>/dev/null || true
+              exit 1
+            fi
+            echo "Droidian: avvio noVNC/websockify..."
+            (websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901 >/tmp/websockify.log 2>&1 & echo $! > /tmp/droidian-websockify.pid)
+            for i in {1..20}; do
+              if ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if ! ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then
+              echo "DROIDIAN_DESKTOP_ERROR_$token: websockify non apre la porta 6080."
+              cat /tmp/websockify.log 2>/dev/null || true
+              exit 1
+            fi
+            echo "DROIDIAN_DESKTOP_READY_$token"
+        """.trimIndent()
+        val encoded = Base64.encodeToString(script.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        send("echo '$encoded' | base64 -d > /tmp/droidian-start-desktop.sh && bash /tmp/droidian-start-desktop.sh")
+        return password to token
+    }
+
+    fun send(command: String) {
+        require(command.isNotBlank()) { "Inserisci un comando." }
+        synchronized(inputLock) {
+            check(_running.value && masterFd >= 0) { "Debian non è in esecuzione." }
+            terminalInput?.write((command + "\n").toByteArray(Charsets.UTF_8))
+            terminalInput?.flush()
+        }
+    }
+
+    fun sendControl(asciiCode: Int) {
+        require(asciiCode in 1..31) { "Codice di controllo non valido." }
+        synchronized(inputLock) {
+            check(_running.value && masterFd >= 0) { "Debian non è in esecuzione." }
+            terminalInput?.write(byteArrayOf(asciiCode.toByte()))
+            terminalInput?.flush()
+        }
+    }
+
+    @Synchronized
+    fun stop() {
+        val currentPid = pid
+        if (currentPid == 0) return
+        runCatching {
+            synchronized(inputLock) {
+                terminalInput?.write("exit\n".toByteArray(Charsets.UTF_8))
+                terminalInput?.flush()
+            }
+        }
+        io.execute {
+            Thread.sleep(800)
+            if (pid == currentPid) Process.killProcess(currentPid)
+        }
+    }
+
+    private fun append(text: String) {
+        val clean = text.replace(Regex("\u001B\\[[0-?]*[ -/]*[@-~]"), "")
+        _output.value = (_output.value + clean).takeLast(120_000)
+    }
+
+    private fun writeDns() {
+        val servers = runCatching {
+            val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val props: LinkProperties? = cm.getLinkProperties(cm.activeNetwork)
+            props?.dnsServers?.mapNotNull { it.hostAddress }.orEmpty()
+        }.getOrDefault(emptyList())
+        val dns = servers.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }.distinct()
+        val etc = File(rootfs, "etc").apply { mkdirs() }
+        val resolv = File(etc, "resolv.conf")
+        if (Files.isSymbolicLink(resolv.toPath())) resolv.delete()
+        resolv.writeText(dns.joinToString("") { "nameserver $it\n" })
+    }
+}
+}(cat /tmp/droidian-websockify.pid)" >/dev/null 2>&1 || true
+              rm -f /tmp/droidian-websockify.pid
+            fi
+            printf '%s' '$password' | vncpasswd -f > /root/.vnc/passwd
+            chmod 600 /root/.vnc/passwd
+            printf '%s\\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' 'exec dbus-run-session -- startxfce4' > /root/.vnc/xstartup
+            chmod +x /root/.vnc/xstartup
+            tigervncserver :1 -localhost yes -geometry 1280x800 -depth 24 -SecurityTypes VncAuth -PasswordFile /root/.vnc/passwd
+            echo "Droidian: attendo la porta VNC 5901..."
+            for i in {1..30}; do
+              if ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if ! ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then
+              echo "DROIDIAN_DESKTOP_ERROR_$token: TigerVNC non apre la porta 5901."
+              cat /root/.vnc/*.log 2>/dev/null || true
+              exit 1
+            fi
+            echo "Droidian: avvio noVNC/websockify..."
+            (websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901 >/tmp/websockify.log 2>&1 & echo $! > /tmp/droidian-websockify.pid)
+            for i in {1..20}; do
+              if ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if ! ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then
+              echo "DROIDIAN_DESKTOP_ERROR_$token: websockify non apre la porta 6080."
+              cat /tmp/websockify.log 2>/dev/null || true
+              exit 1
+            fi
+            echo "DROIDIAN_DESKTOP_READY_$token"
+        """.trimIndent()
+        val encoded = Base64.encodeToString(script.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        send("echo '$encoded' | base64 -d > /tmp/droidian-start-desktop.sh && bash /tmp/droidian-start-desktop.sh")
+        return password to token
+    }
+
+    fun send(command: String) {
+        require(command.isNotBlank()) { "Inserisci un comando." }
+        synchronized(inputLock) {
+            check(_running.value && masterFd >= 0) { "Debian non è in esecuzione." }
+            terminalInput?.write((command + "\n").toByteArray(Charsets.UTF_8))
+            terminalInput?.flush()
+        }
+    }
+
+    fun sendControl(asciiCode: Int) {
+        require(asciiCode in 1..31) { "Codice di controllo non valido." }
+        synchronized(inputLock) {
+            check(_running.value && masterFd >= 0) { "Debian non è in esecuzione." }
+            terminalInput?.write(byteArrayOf(asciiCode.toByte()))
+            terminalInput?.flush()
+        }
+    }
+
+    @Synchronized
+    fun stop() {
+        val currentPid = pid
+        if (currentPid == 0) return
+        runCatching {
+            synchronized(inputLock) {
+                terminalInput?.write("exit\n".toByteArray(Charsets.UTF_8))
+                terminalInput?.flush()
+            }
+        }
+        io.execute {
+            Thread.sleep(800)
+            if (pid == currentPid) Process.killProcess(currentPid)
+        }
+    }
+
+    private fun append(text: String) {
+        val clean = text.replace(Regex("\u001B\\[[0-?]*[ -/]*[@-~]"), "")
+        _output.value = (_output.value + clean).takeLast(120_000)
+    }
+
+    private fun writeDns() {
+        val servers = runCatching {
+            val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val props: LinkProperties? = cm.getLinkProperties(cm.activeNetwork)
+            props?.dnsServers?.mapNotNull { it.hostAddress }.orEmpty()
+        }.getOrDefault(emptyList())
+        val dns = servers.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }.distinct()
+        val etc = File(rootfs, "etc").apply { mkdirs() }
+        val resolv = File(etc, "resolv.conf")
+        if (Files.isSymbolicLink(resolv.toPath())) resolv.delete()
+        resolv.writeText(dns.joinToString("") { "nameserver $it\n" })
+    }
+}
+}(cat /tmp/droidian-websockify.pid)" >/dev/null 2>&1 || true
+              rm -f /tmp/droidian-websockify.pid
+            fi
+            printf '%s' '$password' | vncpasswd -f > /root/.vnc/passwd
+            chmod 600 /root/.vnc/passwd
+            printf '%s\\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' 'exec dbus-run-session -- startxfce4' > /root/.vnc/xstartup
+            chmod +x /root/.vnc/xstartup
+            tigervncserver :1 -localhost yes -geometry 1280x800 -depth 24 -SecurityTypes VncAuth -PasswordFile /root/.vnc/passwd
+            echo "Droidian: attendo la porta VNC 5901..."
+            for i in {1..30}; do
+              if ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if ! ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then
+              echo "DROIDIAN_DESKTOP_ERROR_$token: TigerVNC non apre la porta 5901."
+              cat /root/.vnc/*.log 2>/dev/null || true
+              exit 1
+            fi
+            echo "Droidian: avvio noVNC/websockify..."
+            (websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901 >/tmp/websockify.log 2>&1 & echo $! > /tmp/droidian-websockify.pid)
+            for i in {1..20}; do
+              if ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if ! ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then
+              echo "DROIDIAN_DESKTOP_ERROR_$token: websockify non apre la porta 6080."
+              cat /tmp/websockify.log 2>/dev/null || true
+              exit 1
+            fi
+            echo "DROIDIAN_DESKTOP_READY_$token"
+        """.trimIndent()
+        val encoded = Base64.encodeToString(script.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        send("echo '$encoded' | base64 -d > /tmp/droidian-start-desktop.sh && bash /tmp/droidian-start-desktop.sh")
+        return password to token
+    }
+
+    fun send(command: String) {
+        require(command.isNotBlank()) { "Inserisci un comando." }
+        synchronized(inputLock) {
+            check(_running.value && masterFd >= 0) { "Debian non è in esecuzione." }
+            terminalInput?.write((command + "\n").toByteArray(Charsets.UTF_8))
+            terminalInput?.flush()
+        }
+    }
+
+    fun sendControl(asciiCode: Int) {
+        require(asciiCode in 1..31) { "Codice di controllo non valido." }
+        synchronized(inputLock) {
+            check(_running.value && masterFd >= 0) { "Debian non è in esecuzione." }
+            terminalInput?.write(byteArrayOf(asciiCode.toByte()))
+            terminalInput?.flush()
+        }
+    }
+
+    @Synchronized
+    fun stop() {
+        val currentPid = pid
+        if (currentPid == 0) return
+        runCatching {
+            synchronized(inputLock) {
+                terminalInput?.write("exit\n".toByteArray(Charsets.UTF_8))
+                terminalInput?.flush()
+            }
+        }
+        io.execute {
+            Thread.sleep(800)
+            if (pid == currentPid) Process.killProcess(currentPid)
+        }
+    }
+
+    private fun append(text: String) {
+        val clean = text.replace(Regex("\u001B\\[[0-?]*[ -/]*[@-~]"), "")
+        _output.value = (_output.value + clean).takeLast(120_000)
+    }
+
+    private fun writeDns() {
+        val servers = runCatching {
+            val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val props: LinkProperties? = cm.getLinkProperties(cm.activeNetwork)
+            props?.dnsServers?.mapNotNull { it.hostAddress }.orEmpty()
+        }.getOrDefault(emptyList())
+        val dns = servers.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }.distinct()
+        val etc = File(rootfs, "etc").apply { mkdirs() }
+        val resolv = File(etc, "resolv.conf")
+        if (Files.isSymbolicLink(resolv.toPath())) resolv.delete()
+        resolv.writeText(dns.joinToString("") { "nameserver $it\n" })
+    }
+}
+}(cat /tmp/droidian-websockify.pid)" >/dev/null 2>&1 || true
+              rm -f /tmp/droidian-websockify.pid
+            fi
+            printf '%s' '$password' | vncpasswd -f > /root/.vnc/passwd
+            chmod 600 /root/.vnc/passwd
+            printf '%s\\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' 'exec dbus-run-session -- startxfce4' > /root/.vnc/xstartup
+            chmod +x /root/.vnc/xstartup
+            tigervncserver :1 -localhost yes -geometry 1280x800 -depth 24 -SecurityTypes VncAuth -PasswordFile /root/.vnc/passwd
+            echo "Droidian: attendo la porta VNC 5901..."
+            for i in {1..30}; do
+              if ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if ! ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then
+              echo "DROIDIAN_DESKTOP_ERROR_$token: TigerVNC non apre la porta 5901."
+              cat /root/.vnc/*.log 2>/dev/null || true
+              exit 1
+            fi
+            echo "Droidian: avvio noVNC/websockify..."
+            (websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901 >/tmp/websockify.log 2>&1 & echo $! > /tmp/droidian-websockify.pid)
+            for i in {1..20}; do
+              if ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if ! ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then
+              echo "DROIDIAN_DESKTOP_ERROR_$token: websockify non apre la porta 6080."
+              cat /tmp/websockify.log 2>/dev/null || true
+              exit 1
+            fi
+            echo "DROIDIAN_DESKTOP_READY_$token"
+        """.trimIndent()
+        val encoded = Base64.encodeToString(script.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        send("echo '$encoded' | base64 -d > /tmp/droidian-start-desktop.sh && bash /tmp/droidian-start-desktop.sh")
+        return password to token
+    }
+
+    fun send(command: String) {
+        require(command.isNotBlank()) { "Inserisci un comando." }
+        synchronized(inputLock) {
+            check(_running.value && masterFd >= 0) { "Debian non è in esecuzione." }
+            terminalInput?.write((command + "\n").toByteArray(Charsets.UTF_8))
+            terminalInput?.flush()
+        }
+    }
+
+    fun sendControl(asciiCode: Int) {
+        require(asciiCode in 1..31) { "Codice di controllo non valido." }
+        synchronized(inputLock) {
+            check(_running.value && masterFd >= 0) { "Debian non è in esecuzione." }
+            terminalInput?.write(byteArrayOf(asciiCode.toByte()))
+            terminalInput?.flush()
+        }
+    }
+
+    @Synchronized
+    fun stop() {
+        val currentPid = pid
+        if (currentPid == 0) return
+        runCatching {
+            synchronized(inputLock) {
+                terminalInput?.write("exit\n".toByteArray(Charsets.UTF_8))
+                terminalInput?.flush()
+            }
+        }
+        io.execute {
+            Thread.sleep(800)
+            if (pid == currentPid) Process.killProcess(currentPid)
+        }
+    }
+
+    private fun append(text: String) {
+        val clean = text.replace(Regex("\u001B\\[[0-?]*[ -/]*[@-~]"), "")
+        _output.value = (_output.value + clean).takeLast(120_000)
+    }
+
+    private fun writeDns() {
+        val servers = runCatching {
+            val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val props: LinkProperties? = cm.getLinkProperties(cm.activeNetwork)
+            props?.dnsServers?.mapNotNull { it.hostAddress }.orEmpty()
+        }.getOrDefault(emptyList())
+        val dns = servers.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }.distinct()
+        val etc = File(rootfs, "etc").apply { mkdirs() }
+        val resolv = File(etc, "resolv.conf")
+        if (Files.isSymbolicLink(resolv.toPath())) resolv.delete()
+        resolv.writeText(dns.joinToString("") { "nameserver $it\n" })
+    }
+}
+ }(cat /tmp/droidian-websockify.pid)" >/dev/null 2>&1 || true
+              rm -f /tmp/droidian-websockify.pid
+            fi
+            printf '%s' '$password' | vncpasswd -f > /root/.vnc/passwd
+            chmod 600 /root/.vnc/passwd
+            printf '%s\\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' 'exec dbus-run-session -- startxfce4' > /root/.vnc/xstartup
+            chmod +x /root/.vnc/xstartup
+            tigervncserver :1 -localhost yes -geometry 1280x800 -depth 24 -SecurityTypes VncAuth -PasswordFile /root/.vnc/passwd
+            echo "Droidian: attendo la porta VNC 5901..."
+            for i in {1..30}; do
+              if ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if ! ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then
+              echo "DROIDIAN_DESKTOP_ERROR_$token: TigerVNC non apre la porta 5901."
+              cat /root/.vnc/*.log 2>/dev/null || true
+              exit 1
+            fi
+            echo "Droidian: avvio noVNC/websockify..."
+            (websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901 >/tmp/websockify.log 2>&1 & echo $! > /tmp/droidian-websockify.pid)
+            for i in {1..20}; do
+              if ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if ! ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then
+              echo "DROIDIAN_DESKTOP_ERROR_$token: websockify non apre la porta 6080."
+              cat /tmp/websockify.log 2>/dev/null || true
+              exit 1
+            fi
+            echo "DROIDIAN_DESKTOP_READY_$token"
+        """.trimIndent()
+        val encoded = Base64.encodeToString(script.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        send("echo '$encoded' | base64 -d > /tmp/droidian-start-desktop.sh && bash /tmp/droidian-start-desktop.sh")
+        return password to token
+    }
+
+    fun send(command: String) {
+        require(command.isNotBlank()) { "Inserisci un comando." }
+        synchronized(inputLock) {
+            check(_running.value && masterFd >= 0) { "Debian non è in esecuzione." }
+            terminalInput?.write((command + "\n").toByteArray(Charsets.UTF_8))
+            terminalInput?.flush()
+        }
+    }
+
+    fun sendControl(asciiCode: Int) {
+        require(asciiCode in 1..31) { "Codice di controllo non valido." }
+        synchronized(inputLock) {
+            check(_running.value && masterFd >= 0) { "Debian non è in esecuzione." }
+            terminalInput?.write(byteArrayOf(asciiCode.toByte()))
+            terminalInput?.flush()
+        }
+    }
+
+    @Synchronized
+    fun stop() {
+        val currentPid = pid
+        if (currentPid == 0) return
+        runCatching {
+            synchronized(inputLock) {
+                terminalInput?.write("exit\n".toByteArray(Charsets.UTF_8))
+                terminalInput?.flush()
+            }
+        }
+        io.execute {
+            Thread.sleep(800)
+            if (pid == currentPid) Process.killProcess(currentPid)
+        }
+    }
+
+    private fun append(text: String) {
+        val clean = text.replace(Regex("\u001B\\[[0-?]*[ -/]*[@-~]"), "")
+        _output.value = (_output.value + clean).takeLast(120_000)
+    }
+
+    private fun writeDns() {
+        val servers = runCatching {
+            val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val props: LinkProperties? = cm.getLinkProperties(cm.activeNetwork)
+            props?.dnsServers?.mapNotNull { it.hostAddress }.orEmpty()
+        }.getOrDefault(emptyList())
+        val dns = servers.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }.distinct()
+        val etc = File(rootfs, "etc").apply { mkdirs() }
+        val resolv = File(etc, "resolv.conf")
+        if (Files.isSymbolicLink(resolv.toPath())) resolv.delete()
+        resolv.writeText(dns.joinToString("") { "nameserver $it\n" })
+    }
+}
+}(cat /tmp/droidian-websockify.pid)" >/dev/null 2>&1 || true
+              rm -f /tmp/droidian-websockify.pid
+            fi
+            printf '%s' '$password' | vncpasswd -f > /root/.vnc/passwd
+            chmod 600 /root/.vnc/passwd
+            printf '%s\\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' 'exec dbus-run-session -- startxfce4' > /root/.vnc/xstartup
+            chmod +x /root/.vnc/xstartup
+            tigervncserver :1 -localhost yes -geometry 1280x800 -depth 24 -SecurityTypes VncAuth -PasswordFile /root/.vnc/passwd
+            echo "Droidian: attendo la porta VNC 5901..."
+            for i in {1..30}; do
+              if ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if ! ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then
+              echo "DROIDIAN_DESKTOP_ERROR_$token: TigerVNC non apre la porta 5901."
+              cat /root/.vnc/*.log 2>/dev/null || true
+              exit 1
+            fi
+            echo "Droidian: avvio noVNC/websockify..."
+            (websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901 >/tmp/websockify.log 2>&1 & echo $! > /tmp/droidian-websockify.pid)
+            for i in {1..20}; do
+              if ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if ! ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then
+              echo "DROIDIAN_DESKTOP_ERROR_$token: websockify non apre la porta 6080."
+              cat /tmp/websockify.log 2>/dev/null || true
+              exit 1
+            fi
+            echo "DROIDIAN_DESKTOP_READY_$token"
+        """.trimIndent()
+        val encoded = Base64.encodeToString(script.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        send("echo '$encoded' | base64 -d > /tmp/droidian-start-desktop.sh && bash /tmp/droidian-start-desktop.sh")
+        return password to token
+    }
+
+    fun send(command: String) {
+        require(command.isNotBlank()) { "Inserisci un comando." }
+        synchronized(inputLock) {
+            check(_running.value && masterFd >= 0) { "Debian non è in esecuzione." }
+            terminalInput?.write((command + "\n").toByteArray(Charsets.UTF_8))
+            terminalInput?.flush()
+        }
+    }
+
+    fun sendControl(asciiCode: Int) {
+        require(asciiCode in 1..31) { "Codice di controllo non valido." }
+        synchronized(inputLock) {
+            check(_running.value && masterFd >= 0) { "Debian non è in esecuzione." }
+            terminalInput?.write(byteArrayOf(asciiCode.toByte()))
+            terminalInput?.flush()
+        }
+    }
+
+    @Synchronized
+    fun stop() {
+        val currentPid = pid
+        if (currentPid == 0) return
+        runCatching {
+            synchronized(inputLock) {
+                terminalInput?.write("exit\n".toByteArray(Charsets.UTF_8))
+                terminalInput?.flush()
+            }
+        }
+        io.execute {
+            Thread.sleep(800)
+            if (pid == currentPid) Process.killProcess(currentPid)
+        }
+    }
+
+    private fun append(text: String) {
+        val clean = text.replace(Regex("\u001B\\[[0-?]*[ -/]*[@-~]"), "")
+        _output.value = (_output.value + clean).takeLast(120_000)
+    }
+
+    private fun writeDns() {
+        val servers = runCatching {
+            val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val props: LinkProperties? = cm.getLinkProperties(cm.activeNetwork)
+            props?.dnsServers?.mapNotNull { it.hostAddress }.orEmpty()
+        }.getOrDefault(emptyList())
+        val dns = servers.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }.distinct()
+        val etc = File(rootfs, "etc").apply { mkdirs() }
+        val resolv = File(etc, "resolv.conf")
+        if (Files.isSymbolicLink(resolv.toPath())) resolv.delete()
+        resolv.writeText(dns.joinToString("") { "nameserver $it\n" })
+    }
+}
+}(cat /tmp/droidian-websockify.pid)" >/dev/null 2>&1 || true
+              rm -f /tmp/droidian-websockify.pid
             fi
             printf '%s' '$password' | vncpasswd -f > /root/.vnc/passwd
             chmod 600 /root/.vnc/passwd
