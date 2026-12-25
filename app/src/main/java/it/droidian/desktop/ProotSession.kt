@@ -127,6 +127,7 @@ class ProotSession(context: Context) {
         val token = (1..12).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
         val script = """
             set -eu
+            trap 'echo "DROIDIAN_DESKTOP_ERROR_$token: preparazione desktop interrotta."' EXIT
             export DEBIAN_FRONTEND=noninteractive
             if ! command -v tigervncserver >/dev/null 2>&1 || ! command -v websockify >/dev/null 2>&1 || [ ! -x /usr/bin/startxfce4 ]; then
               echo "Droidian: preparo automaticamente XFCE, TigerVNC e noVNC (solo la prima volta)..."
@@ -174,6 +175,7 @@ class ProotSession(context: Context) {
               cat /tmp/websockify.log 2>/dev/null || true
               exit 1
             fi
+            trap - EXIT
             echo "DROIDIAN_DESKTOP_READY_$token"
         """.trimIndent()
         val encoded = Base64.encodeToString(script.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
