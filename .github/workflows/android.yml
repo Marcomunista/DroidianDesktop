@@ -44,6 +44,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Install Lorie native build tools
+        run: sudo apt-get update && sudo apt-get install -y bison patch python3
+
       - name: Accept Android SDK licenses and install toolchains
         shell: bash
         run: |
@@ -78,7 +81,7 @@ jobs:
           python3 - "$APK" <<'PY'
           import subprocess, sys, tempfile, zipfile
           apk = sys.argv[1]
-          libs = ("libproot.so", "libproot-loader.so", "libproot-loader32.so", "libpty.so")
+          libs = ("libproot.so", "libproot-loader.so", "libproot-loader32.so", "libpty.so", "libXlorie.so")
           with zipfile.ZipFile(apk) as archive:
               for name in libs:
                   member = "lib/arm64-v8a/" + name
@@ -91,7 +94,7 @@ jobs:
                                 if line.strip().startswith("LOAD ")]
                   if not alignments or min(alignments) < 16384:
                       raise SystemExit(f"{name} is missing PT_LOAD segments aligned to 16 KB: {alignments}")
-          print("ARM64 PRoot, loaders and PTY are packaged and 16 KB aligned.")
+          print("ARM64 PRoot, loaders, PTY and embedded Lorie X server are packaged and 16 KB aligned.")
           PY
 
       - name: Upload debug APK
