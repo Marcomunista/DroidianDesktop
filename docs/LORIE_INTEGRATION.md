@@ -33,11 +33,12 @@ Therefore, importing only `LorieView.java`, or packaging the shell-loader, is in
 ## Integration milestones
 
 1. **Vendor and audit upstream sources.** DONE: pin the upstream repository as a submodule at an exact commit. NEXT: initialize its nested submodules, inventory their licenses, and include GPL-3.0 license text, copyright notices, source modifications and all required third-party notices before distributing a combined APK.
-2. **Build the native server in this app.** Adapt the Lorie Gradle/CMake module to DroidianDesktop's application ID and NDK/toolchain. Remove assumptions that a second Termux:X11 APK or shell-loader is installed.
-3. **Create an in-app server lifecycle.** Start and stop the native X server under the user-started Linux session service. Replace the external ACTION_START/package broadcast dependency with an in-process or app-internal Binder/FD bridge. Preserve the upstream ownership/lifecycle guarantees for FDs and server shutdown.
-4. **Embed the native display.** Add a desktop Activity/Compose AndroidView backed by LorieView and connect it to the in-app server. Keep Android input, resize, density and keyboard handling.
-5. **Connect Debian.** Start XFCE with `DISPLAY=:0` and the verified X socket path. Do not install TigerVNC, websockify or noVNC.
-6. **Validate rendering.** First prove software rendering and interaction. Then inspect the actual GL/EGL renderer and benchmark on target hardware before claiming GPU acceleration. Keep software rendering as fallback.
+2. **Decouple the Android host contract.** First extract the small set of services LorieView currently obtains from MainActivity (surface callbacks, input dispatch, preferences, keyboard helpers and lifecycle) behind a Droidian-owned host interface. Do not copy the 1,416-line upstream Activity wholesale into the app. Add a focused testable LorieView host adapter and preserve the upstream native JNI contract.
+3. **Build the native server in this app.** Adapt the Lorie Gradle/CMake module to DroidianDesktop's application ID and NDK/toolchain. Remove assumptions that a second Termux:X11 APK or shell-loader is installed.
+4. **Create an in-app server lifecycle.** Start and stop the native X server under the user-started Linux session service. Replace the external ACTION_START/package broadcast dependency with an in-process or app-internal Binder/FD bridge. Preserve the upstream ownership/lifecycle guarantees for FDs and server shutdown.
+5. **Embed the native display.** Add a desktop Activity/Compose AndroidView backed by LorieView and connect it to the in-app server. Keep Android input, resize, density and keyboard handling.
+6. **Connect Debian.** Start XFCE with `DISPLAY=:0` and the verified X socket path. Do not install TigerVNC, websockify or noVNC.
+7. **Validate rendering.** First prove software rendering and interaction. Then inspect the actual GL/EGL renderer and benchmark on target hardware before claiming GPU acceleration. Keep software rendering as fallback.
 
 ## Acceptance checks
 
