@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         importedFile = File(filesDir, "rootfs/debian-rootfs.tar").takeIf { it.isFile }
-        extracted = File(filesDir, "debian-rootfs").isDirectory
+        extracted = false
         setContent {
             MaterialTheme {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
