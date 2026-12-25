@@ -5,6 +5,7 @@ import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import android.util.Log
 import android.view.Surface
+import com.termux.x11.ICmdEntryInterface
 
 /**
  * Owns the Android-side half of the Lorie Binder/FD protocol.
@@ -30,7 +31,7 @@ class LorieServerConnection(private val callbacks: Callbacks) {
         fun currentCursorSurface(): Surface?
     }
 
-    private var remote: ILorieServer? = null
+    private var remote: ICmdEntryInterface? = null
     private var binder: IBinder? = null
     private var deathRecipient: IBinder.DeathRecipient? = null
 
@@ -40,7 +41,7 @@ class LorieServerConnection(private val callbacks: Callbacks) {
     /** Attach to a server Binder delivered by the in-app launcher. */
     fun attach(serverBinder: IBinder): Boolean {
         detach(notify = false)
-        val service = ILorieServer.Stub.asInterface(serverBinder) ?: return false
+        val service = ICmdEntryInterface.Stub.asInterface(serverBinder) ?: return false
         val death = IBinder.DeathRecipient { handleDisconnect(serverBinder) }
         try {
             serverBinder.linkToDeath(death, 0)
@@ -76,7 +77,7 @@ class LorieServerConnection(private val callbacks: Callbacks) {
         }
     }
 
-    private fun publishSurfaces(service: ILorieServer) {
+    private fun publishSurfaces(service: ICmdEntryInterface) {
         service.windowChanged(callbacks.currentMainSurface())
         service.cursorWindowChanged(callbacks.currentCursorSurface())
     }
