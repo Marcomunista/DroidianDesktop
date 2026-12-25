@@ -17,6 +17,7 @@ import java.util.concurrent.Executors
 class ProotSession(context: Context) {
     private val app = context.applicationContext
     private val rootfs = File(app.filesDir, "debian-rootfs")
+    private val sharedDir = File(app.filesDir, "shared").apply { mkdirs() }
     private val nativeDir = File(app.applicationInfo.nativeLibraryDir)
     private val proot = File(nativeDir, "libproot.so")
     private val loader = File(nativeDir, "libproot-loader.so")
@@ -41,6 +42,7 @@ class ProotSession(context: Context) {
         val validation = RootfsValidator.validate(rootfs)
         check(validation.valid) { validation.message }
         writeDns()
+        File(rootfs, "mnt/shared").mkdirs()
 
         val argv = arrayOf(
             proot.absolutePath,
@@ -48,6 +50,7 @@ class ProotSession(context: Context) {
             "-r", rootfs.absolutePath,
             "-b", "/dev", "-b", "/proc", "-b", "/sys",
             "-b", "/dev/urandom:/dev/random",
+            "-b", "${sharedDir.absolutePath}:/mnt/shared",
             "-w", "/root",
             "/usr/bin/env", "-i",
             "HOME=/root", "USER=root",
