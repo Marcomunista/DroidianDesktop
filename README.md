@@ -47,3 +47,6 @@ La CI GitHub tenta la stessa build a ogni push e pull request.
 3. Integrare PRoot ARM64 e bootstrap Debian.
 4. Implementare shell, process lifecycle, storage condiviso e networking.
 5. Integrare sessione desktop e modalità schermo esterno compatibili con il dispositivo.
+
+
+CI verification branch.
