@@ -229,7 +229,7 @@ class MainActivity : ComponentActivity() {
                         temp.copyTo(target, overwrite = true)
                         temp.delete()
                     }
-                    val extraction = RootfsExtractor.extract(target, File(filesDir, "debian-rootfs"))
+                    val extraction = RootfsExtractor.extract(target, File(filesDir, "debian-rootfs"), stripComponents = 1)
                     val validation = RootfsValidator.validate(File(filesDir, "debian-rootfs"))
                     require(validation.valid) { validation.message }
                     Triple(target, hash, Pair(extraction, validation))
