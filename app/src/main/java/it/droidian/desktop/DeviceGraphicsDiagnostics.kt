@@ -83,7 +83,7 @@ object DeviceGraphicsDiagnostics {
                 val versionString = GLES20.glGetString(GLES20.GL_VERSION)
                 return "EGL ${version[0]}.${version[1]}\nGL_VENDOR=$vendor\nGL_RENDERER=$renderer\nGL_VERSION=$versionString"
             } finally {
-                egl.eglMakeCurrent(display, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_CONTEXT)
+                egl.eglMakeCurrent(display, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_CONTEXT)
                 egl.eglDestroyContext(display, ctx)
             }
         } finally {
