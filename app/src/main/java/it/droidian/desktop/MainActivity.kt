@@ -136,6 +136,7 @@ class MainActivity : ComponentActivity() {
                                     Text(if (File(applicationInfo.nativeLibraryDir, "libproot.so").isFile) "PRoot ARM64: presente" else "PRoot ARM64: non incluso in questa installazione")
                                     Text("Bash su PTY nativo: integrato. Emulatore ANSI completo: da completare.")
                                     Text("APT e rete: disponibili nella sessione se il rootfs Debian è completo e la connessione Android è attiva.")
+                                    OutlinedButton(onClick = { status = DeviceGraphicsDiagnostics.report(this@MainActivity) }) { Text("Diagnostica grafica dispositivo") }
                                 }
                             }
                         }
