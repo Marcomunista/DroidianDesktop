@@ -82,3 +82,34 @@ The view's two surface callbacks are not a complete server API. Upstream `MainAc
 ## Current blocker / engineering note
 
 Lorie's view and X server communicate through a server-side Binder interface and file descriptors. The upstream launcher/service path is designed around the Termux:X11 application. The integration task has now been split into two independently testable seams: (1) the LorieView-to-Android-host contract, audited above, and (2) the native server Binder/FD lifecycle. Neither seam has yet been implemented in the app; the current APK remains preparatory only.
+
+
+## JNI and server-connection audit (pinned upstream commit)
+
+A second source audit reached into the native implementation. This changes the integration estimate materially: preserving the Java package name is necessary, but it is not sufficient to make the view standalone.
+
+### JNI ABI constraints
+
+- `lorie/src/main/cpp/lorie/activity/activity.cpp` registers native methods against the literal class names `com/termux/x11/LorieView`, `com/termux/x11/LorieView$CriticalNativeProbe`, and `com/termux/x11/MainActivity`.
+- `nativeInit()` resolves `com/termux/x11/MainActivity` and caches method/field IDs for `clientConnectedStateChanged()` and `lastServerHeartbeat`; it also resolves view methods `resetIme()` and `setRendererViewport(IIIIFFFF)`.
+- `LorieViewResources` reads the Java field `activity` with the exact descriptor `Lcom/termux/x11/MainActivity;` and retains it as a global JNI reference.
+- `cmdentrypoint.cpp` separately registers natives against `com/termux/x11/CmdEntryPoint`.
+
+Consequently, a package rename or a Kotlin-only `LorieHost` adapter cannot work by itself. A real fork must change Java and C++ together, replacing the cached Activity JNI contract with a deliberately designed host bridge, or provide a compatibility facade with the exact required methods/fields. The latter is not yet implemented and should not be faked with empty stubs.
+
+### Actual X-server connection sequence
+
+The upstream flow is not simply “start X server, then attach Surface”:
+
+1. Native `CmdEntryPoint` starts the X server and creates an `ICmdEntryInterface` Binder endpoint.
+2. The command entry point broadcasts `ACTION_START` to `BuildConfig.APPLICATION_ID`, carrying that Binder in a Bundle.
+3. `LorieApp` receives the Binder and either holds it pending or calls `MainActivity.connectToService()`.
+4. The Activity obtains logcat and X-connection `ParcelFileDescriptor` objects. It transfers ownership with `detachFd()` into `LorieView.startLogcat()` and `LorieView.connect()`.
+5. The view sends both main and cursor surfaces through `ICmdEntryInterface.windowChanged()` / `cursorWindowChanged()`; it then reloads preferences and retries connection as needed.
+6. Binder death/disconnect resets the view's connection state; the X server lifetime and the Android view lifetime are separate.
+
+The single-APK implementation therefore needs a defined app-internal Binder/service endpoint (or an explicitly tested in-process equivalent), FD ownership/close rules, reconnection, Binder-death handling, and surface replay after view recreation. The current `LorieHost` contract does not yet model this server-connection lifecycle; it remains a view-host scaffold only.
+
+### Decision before coding
+
+Do not vendor only `LorieView.java` and do not add a facade `MainActivity` with placeholder methods. The next implementation unit must include the Java host adapter, the JNI Activity-reference removal in `activity.cpp`, the command-entry service bridge, and native build integration as one coherent change. Until that unit exists, the existing VNC/noVNC route remains the only runnable desktop path in the APK.
