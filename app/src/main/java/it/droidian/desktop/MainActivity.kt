@@ -406,17 +406,21 @@ private fun LinuxTerminalPanel(session: ProotSession, onExit: () -> Unit) {
             Button(enabled = running, onClick = { runCatching { session.sendControl(3) } }) { Text("Ctrl+C") }
             OutlinedButton(enabled = running, onClick = { runCatching { session.sendControl(4) } }) { Text("Ctrl+D") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(enabled = running, onClick = { runCatching { session.installDesktopPackages() } }) {
-                Text("Installa XFCE + VNC")
-            }
-            Button(enabled = running && pendingDesktopToken == null, onClick = {
+        Button(
+            enabled = running && pendingDesktopToken == null,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
                 runCatching {
                     val (password, token) = session.startDesktop()
                     pendingDesktopPassword = password
                     pendingDesktopToken = token
+                }.onFailure { error ->
+                    pendingDesktopToken = null
+                    pendingDesktopPassword = null
                 }
-            }) { Text(if (pendingDesktopToken == null) "Avvia desktop" else "Avvio desktop…") }
+            }
+        ) {
+            Text(if (pendingDesktopToken == null) "Avvia desktop" else "Preparazione desktop…")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { session.stop(); onExit() }) { Text("Ferma Debian") }
