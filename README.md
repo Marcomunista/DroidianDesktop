@@ -11,6 +11,7 @@ Disponibile nel codice:
 - Importazione di un archivio tramite Storage Access Framework.
 - Copia nella memoria privata dell'app e calcolo SHA-256.
 - Estrazione di archivi tar, tar.gz e tar.xz.
+- Verifica ELF della shell Debian e controllo dell'architettura AArch64 dopo l'estrazione.
 - Controlli anti path traversal, creazione di file/directory e link simbolici/hardlink confinati al rootfs.
 - Workflow GitHub Actions per compilare l'APK debug e pubblicarlo come artifact della CI.
 
@@ -27,6 +28,7 @@ Non ancora disponibile:
 - XFCE, server grafico e sessione desktop.
 - Collegamento/casting verso monitor esterno.
 - Test su Nothing Phone (3a) Lite / Android 16.
+- PRoot, shell interattiva, APT e desktop grafico non sono ancora integrati: questa build non va considerata un ambiente Linux completo.
 
 ## Build locale
 
