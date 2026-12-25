@@ -20,7 +20,8 @@ import java.nio.file.Paths
 object RootfsExtractor {
     data class Result(val files: Int, val directories: Int, val links: Int, val skippedSpecial: Int)
 
-    fun extract(archive: File, destination: File): Result {
+    fun extract(archive: File, destination: File, stripComponents: Int = 0): Result {
+        require(stripComponents >= 0) { "stripComponents non può essere negativo." }
         require(archive.isFile && archive.length() > 0) { "Archivio non valido." }
         if (destination.exists()) destination.deleteRecursively()
         require(destination.mkdirs()) { "Impossibile creare la directory rootfs." }
@@ -37,7 +38,7 @@ object RootfsExtractor {
             openTar(archive).use { tar ->
                 while (true) {
                     val entry = tar.nextTarEntry ?: break
-                    val output = safePath(root, entry.name)
+                    val output = safePath(root, entry.name, stripComponents) ?: continue
                     if (output == root && !entry.isDirectory) error("Voce root non valida nell'archivio: ${entry.name}")
                     when {
                         entry.isDirectory -> {
@@ -58,7 +59,8 @@ object RootfsExtractor {
                             links++
                         }
                         entry.isLink -> {
-                            val target = safePath(root, entry.linkName)
+                            val target = safePath(root, entry.linkName, stripComponents)
+                                ?: error("Destinazione hardlink non valida dopo stripComponents: ${entry.linkName}")
                             Files.createDirectories(output.parent)
                             pendingHardLinks += output to target
                             links++
@@ -104,10 +106,15 @@ object RootfsExtractor {
         }
     }
 
-    private fun safePath(root: Path, name: String): Path {
+    private fun safePath(root: Path, name: String, stripComponents: Int): Path? {
         val relative = Paths.get(name)
         require(!relative.isAbsolute) { "Percorso assoluto non consentito nell'archivio: $name" }
-        val result = root.resolve(relative).normalize()
+        require(relative.none { it.toString() == ".." }) { "Percorso con '..' non consentito nell'archivio: $name" }
+        val parts = relative.normalize().map { it.toString() }.filter { it.isNotEmpty() && it != "." }
+        if (parts.size <= stripComponents) return null
+        var result = root
+        parts.drop(stripComponents).forEach { result = result.resolve(it) }
+        result = result.normalize()
         require(result.startsWith(root)) { "Percorso non valido nell'archivio: $name" }
         return result
     }
