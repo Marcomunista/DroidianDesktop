@@ -44,3 +44,5 @@ Il build script usa sorgenti upstream versionate e verifica gli SHA-256 prima de
 - talloc 2.5.0 (LGPL-3.0-or-later).
 
 Vedere `scripts/proot/` per configurazione e patch. I binari generati non sono committati nel repository: la CI li compila e li inserisce nell'APK.
+
+PTY native per Bash interattiva incluso nella build NDK.
