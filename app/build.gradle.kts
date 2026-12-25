@@ -7,16 +7,20 @@ plugins {
 android {
     namespace = "it.droidian.desktop"
     compileSdk = 36
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         applicationId = "it.droidian.desktop"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.3-prototype"
+        versionName = "0.4.0"
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     buildFeatures { compose = true }
+
+    packaging { jniLibs { useLegacyPackaging = true } }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
