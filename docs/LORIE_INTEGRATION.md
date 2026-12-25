@@ -46,7 +46,7 @@ A direct source audit of `LorieView.java` at the pinned upstream commit confirms
 
 This gives a concrete extraction boundary: introduce a small `LorieHost` interface and inject it into a Droidian-owned copy/fork of `LorieView`. Do not retain `MainActivity.findActivity(context)` or static access to the upstream Activity. Keep Android framework responsibilities (IME, clipboard, `SurfaceView`, `Choreographer`) inside the view; route only app/session responsibilities through the host.
 
-The first adapter can deliberately omit optional Termux-only UI (extra-keys bar, DeX-specific classification) while preserving keyboard dispatch, surface lifecycle, input-device refresh, and settings. The view must also stop destroying its native context merely because the Android view detaches if the X session is expected to survive Activity recreation; that lifecycle needs an explicit attach/detach versus server-connect/disconnect contract.
+The first adapter can deliberately omit optional Termux-only UI (extra-keys bar, DeX-specific classification) while preserving keyboard dispatch, surface lifecycle, input-device refresh, and settings. Upstream lifecycle detail: `onDetachedFromWindow()` destroys `mNativeContext`, while `onAttachedToWindow()` only registers the frame callback and does not recreate the native context. A Droidian fork must either guarantee a fresh LorieView instance after detach or make native context creation/destruction re-entrant. In either case, the X-server process/session must remain independent of view attachment so Activity recreation does not terminate Debian.
 
 ### Server bridge remains a separate blocker
 
