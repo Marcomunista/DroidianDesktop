@@ -109,6 +109,25 @@ class ProotSession(context: Context) {
         }
     }
 
+
+    fun installDesktopPackages() {
+        send("export DEBIAN_FRONTEND=noninteractive; apt-get update && apt-get install -y xfce4 dbus-x11 tigervnc-standalone-server novnc websockify")
+    }
+
+    fun startDesktop(): String {
+        val alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+        val random = java.security.SecureRandom()
+        val password = (1..8).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
+        val script = "mkdir -p ~/.vnc && " +
+            "printf '%s' '$password' | vncpasswd -f > ~/.vnc/passwd && chmod 600 ~/.vnc/passwd && " +
+            "printf '%s\\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' 'exec dbus-run-session -- startxfce4' > ~/.vnc/xstartup && " +
+            "chmod +x ~/.vnc/xstartup && " +
+            "tigervncserver :1 -localhost yes -geometry 1280x800 -depth 24 -SecurityTypes VncAuth -PasswordFile ~/.vnc/passwd && " +
+            "(websockify --web=/usr/share/novnc 6080 127.0.0.1:5901 >/tmp/websockify.log 2>&1 &)"
+        send(script)
+        return password
+    }
+
     fun send(command: String) {
         require(command.isNotBlank()) { "Inserisci un comando." }
         synchronized(inputLock) {
