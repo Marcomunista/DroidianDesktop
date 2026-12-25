@@ -116,7 +116,7 @@ class ProotSession(context: Context) {
 
 
     fun installDesktopPackages() {
-        send("export DEBIAN_FRONTEND=noninteractive; apt-get update && apt-get install -y xfce4 dbus-x11 tigervnc-standalone-server novnc websockify")
+        send("export DEBIAN_FRONTEND=noninteractive; apt-get update && apt-get install -y xfce4 dbus-x11 tigervnc-standalone-server tigervnc-tools novnc websockify")
     }
 
     fun startDesktop(): String {
