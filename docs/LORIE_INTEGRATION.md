@@ -1,0 +1,55 @@
+# Native X11 desktop integration (Lorie)
+
+## Status
+
+This document records the replacement architecture for the former TigerVNC + websockify + noVNC + WebView desktop path.
+
+The current app build at commit `84a5aff71b9160d23fd2c05d71d27efb65702a46` is green, but it is still a preparation/diagnostics build. It does **not** contain the native X11 desktop integration.
+
+## Target runtime
+
+- Android owns the UI and the native X11 display surface.
+- Debian Bookworm ARM64 continues to run unprivileged under the app-bundled PRoot runtime.
+- XFCE runs in Debian and connects to the Android-hosted X server through a local Unix-domain socket (or another explicitly validated local transport).
+- The Android desktop screen embeds the native Lorie view; no browser, WebView, VNC framebuffer, or second companion APK is part of the target design.
+- Touch, stylus, physical keyboard and mouse events are routed by the native view.
+- The Debian rootfs and user files remain persistent in app-private storage; shared files remain mounted at `/mnt/shared`.
+
+## Lorie source findings
+
+Upstream: [termux/termux-x11](https://github.com/termux/termux-x11), GPL-3.0-or-later.
+
+The relevant implementation is larger than a view class:
+
+- `lorie/src/main/java/com/termux/x11/LorieView.java` implements the Android rendering/input view and JNI calls.
+- `lorie/src/main/java/com/termux/x11/CmdEntryPoint.java` is the command/server entry point and loads `libXlorie.so`.
+- `lorie/src/main/java/com/termux/x11/MainActivity.java` receives the server Binder, obtains its X connection FD and attaches it to `LorieView`.
+- `lorie/src/main/java/com/termux/x11/LorieApp.java` coordinates ACTION_START broadcasts and pending server connections.
+- `lorie/src/main/cpp/CMakeLists.txt` builds Xorg server components and dependencies including xorgproto, fontenc, pixman, xshmfence, Xdmcp, Xau, Xfont2, xkbcomp and xserver.
+- The Gradle library build configures a host application ID and native loader arguments. The upstream app manifest also declares the original Application, Activity, receiver and supporting services.
+
+Therefore, importing only `LorieView.java`, or packaging the shell-loader, is insufficient. The shell-loader route expects a separately installed `com.termux.x11` package and is explicitly excluded from the single-APK design.
+
+## Integration milestones
+
+1. **Vendor and audit upstream sources.** Pin an exact upstream commit; include GPL-3.0 license text, copyright notices, source modifications and all required third-party notices. Inventory Git submodules and generated/native assets before importing.
+2. **Build the native server in this app.** Adapt the Lorie Gradle/CMake module to DroidianDesktop's application ID and NDK/toolchain. Remove assumptions that a second Termux:X11 APK or shell-loader is installed.
+3. **Create an in-app server lifecycle.** Start and stop the native X server under the user-started Linux session service. Replace the external ACTION_START/package broadcast dependency with an in-process or app-internal Binder/FD bridge. Preserve the upstream ownership/lifecycle guarantees for FDs and server shutdown.
+4. **Embed the native display.** Add a desktop Activity/Compose AndroidView backed by LorieView and connect it to the in-app server. Keep Android input, resize, density and keyboard handling.
+5. **Connect Debian.** Start XFCE with `DISPLAY=:0` and the verified X socket path. Do not install TigerVNC, websockify or noVNC.
+6. **Validate rendering.** First prove software rendering and interaction. Then inspect the actual GL/EGL renderer and benchmark on target hardware before claiming GPU acceleration. Keep software rendering as fallback.
+
+## Acceptance checks
+
+- One APK; no Termux:X11 companion package.
+- One tap starts/resumes Debian and presents the desktop in a native Android surface.
+- No WebView/noVNC/VNC/websockify processes in the desktop path.
+- XFCE can launch and render; touch, keyboard and mouse input work.
+- Session survives Activity recreation and remains alive until the user explicitly stops it.
+- Shared storage is visible inside Debian.
+- CI builds ARM64 native libraries and verifies 16 KB ELF alignment.
+- GPU acceleration is reported only when the selected renderer is confirmed on the actual device; otherwise report software rendering.
+
+## Current blocker / engineering note
+
+Lorie's view and X server communicate through a server-side Binder interface and file descriptors. The upstream launcher/service path is designed around the Termux:X11 application. The integration task is to adapt that server lifecycle and transport to DroidianDesktop without relying on the companion package. This is the first implementation milestone; UI-only embedding of LorieView must not be treated as a working desktop.
