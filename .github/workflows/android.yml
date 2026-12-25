@@ -23,6 +23,20 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Verify pinned Lorie source and native dependencies
+        shell: bash
+        run: |
+          test "$(git -C third_party/termux-x11 rev-parse HEAD)" = "9c566abe760ef2843403c058f538e3d5ac0a67b8"
+          if git submodule status --recursive | grep -qE '^[-+]'; then
+            echo "A pinned Lorie source/dependency submodule is missing or does not match its gitlink."
+            git submodule status --recursive
+            exit 1
+          fi
+          test -f third_party/termux-x11/LICENSE
+          echo "Pinned Lorie source and all nested native dependencies are present."
 
       - name: Set up Java 17
         uses: actions/setup-java@v5
