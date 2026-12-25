@@ -90,7 +90,7 @@ build_loader() { # target out-file
   compile "$target" "${cflags[@]}" -- "$P/loader/loader.c" "$dir/loader.o"
   compile "$target" "${cflags[@]}" -- "$P/loader/assembly.S" "$dir/assembly.o"
   "$CLANG" --target="$target" -static -nostdlib \
-    -Wl,--build-id=none,-Ttext="$addr",--rosegment,-z,noexecstack \
+    -Wl,--build-id=none,-Ttext="$addr",--rosegment,-z,noexecstack,-z,max-page-size=16384 \
     -o "$out" "$dir/loader.o" "$dir/assembly.o"
 }
 
@@ -162,7 +162,7 @@ build_abi() {
     objs+=("$B/obj/loader/loader-info.o")
   fi
 
-  "$CLANG" --target="$target" -static -o "$B/proot" "${objs[@]}" "$B/libtalloc.a" -Wl,-z,noexecstack
+  "$CLANG" --target="$target" -static -o "$B/proot" "${objs[@]}" "$B/libtalloc.a" -Wl,-z,noexecstack,-z,max-page-size=16384
 
   mkdir -p "$JNILIBS/$abi"
   "$STRIP" -o "$JNILIBS/$abi/libproot.so" "$B/proot"
