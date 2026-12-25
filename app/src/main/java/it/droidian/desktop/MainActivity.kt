@@ -143,6 +143,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        lifecycleScope.launch {
+            val validation = withContext(Dispatchers.IO) {
+                RootfsValidator.validate(File(filesDir, "debian-rootfs"))
+            }
+            extracted = validation.valid
+            if (validation.valid) {
+                status = "Debian Bookworm pronta: shell ${validation.shellPath}, architettura ${validation.architecture}."
+            }
+        }
     }
 
 
