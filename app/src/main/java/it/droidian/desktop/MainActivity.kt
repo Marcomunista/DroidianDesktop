@@ -1,6 +1,5 @@
 package it.droidian.desktop
 
-import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -9,7 +8,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,15 +35,17 @@ class MainActivity : ComponentActivity() {
     private var busy by mutableStateOf(false)
     private var importedFile by mutableStateOf<File?>(null)
     private var checksum by mutableStateOf<String?>(null)
+    private var extracted by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         importedFile = File(filesDir, "rootfs/debian-rootfs.tar").takeIf { it.isFile }
+        extracted = File(filesDir, "debian-rootfs").isDirectory
         setContent {
             MaterialTheme {
-                val picker = rememberLauncherForActivityResult(
-                    ActivityResultContracts.OpenDocument()
-                ) { uri -> if (uri != null) importArchive(uri) }
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) importArchive(uri)
+                }
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Column(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -56,15 +56,20 @@ class MainActivity : ComponentActivity() {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Ambiente Debian", style = MaterialTheme.typography.titleLarge)
-                                Text(if (importedFile?.exists() == true) "Archivio rootfs importato" else "Nessun rootfs installato")
+                                Text(if (extracted) "Rootfs estratto nella memoria privata" else if (importedFile?.exists() == true) "Archivio rootfs importato" else "Nessun rootfs installato")
                                 if (importedFile?.exists() == true) {
-                                    Text("File: ${importedFile?.name}")
+                                    Text("Archivio: ${importedFile?.name}")
                                     checksum?.let { Text("SHA-256: $it") }
                                 }
-                                Button(
-                                    enabled = !busy,
-                                    onClick = { picker.launch(arrayOf("application/x-tar", "application/gzip", "application/x-xz", "application/octet-stream", "*/*")) }
-                                ) { Text("Importa archivio Debian") }
+                                Button(enabled = !busy, onClick = {
+                                    picker.launch(arrayOf("application/x-tar", "application/gzip", "application/x-xz", "application/octet-stream", "*/*"))
+                                }) { Text("Importa archivio Debian") }
+                                Button(enabled = !busy && importedFile?.exists() == true && !extracted, onClick = { extractRootfs() }) {
+                                    Text("Estrai rootfs")
+                                }
+                                OutlinedButton(enabled = !busy && (importedFile?.exists() == true || extracted), onClick = { removeRootfs() }) {
+                                    Text("Rimuovi rootfs")
+                                }
                             }
                         }
                         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -77,16 +82,12 @@ class MainActivity : ComponentActivity() {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Componenti", style = MaterialTheme.typography.titleMedium)
-                                Text("Importazione archivio e verifica SHA-256: disponibili")
-                                Text("Estrazione rootfs: da completare")
+                                Text("Importazione archivio e SHA-256: disponibili")
+                                Text("Estrazione tar, tar.gz e tar.xz: disponibile in questa build")
                                 Text("Runtime PRoot e shell Bash: da integrare")
-                                Text("XFCE e display esterno: da integrare e verificare")
+                                Text("APT, XFCE e display esterno: da integrare e verificare")
                             }
                         }
-                        OutlinedButton(
-                            enabled = !busy && importedFile?.exists() == true,
-                            onClick = { deleteImportedRootfs() }
-                        ) { Text("Rimuovi archivio importato") }
                     }
                 }
             }
@@ -96,7 +97,7 @@ class MainActivity : ComponentActivity() {
     private fun importArchive(uri: Uri) {
         lifecycleScope.launch {
             busy = true
-            status = "Copia e verifica dell'archivio in corso…"
+            status = "Copia e verifica SHA-256 dell'archivio…"
             try {
                 val result = withContext(Dispatchers.IO) {
                     val dir = File(filesDir, "rootfs").apply { mkdirs() }
@@ -124,19 +125,41 @@ class MainActivity : ComponentActivity() {
                 }
                 importedFile = result.first
                 checksum = result.second
-                status = "Archivio copiato e SHA-256 calcolato. Non è ancora estratto né avviabile: il runtime PRoot non è incluso in questa build."
+                extracted = false
+                File(filesDir, "debian-rootfs").deleteRecursively()
+                status = "Archivio importato e hash calcolato. Ora puoi estrarlo."
             } catch (e: Exception) {
                 status = "Importazione non riuscita: ${e.message ?: e.javaClass.simpleName}"
-            } finally {
-                busy = false
-            }
+            } finally { busy = false }
         }
     }
 
-    private fun deleteImportedRootfs() {
+    private fun extractRootfs() {
+        lifecycleScope.launch {
+            busy = true
+            status = "Estrazione del rootfs in corso. Archivi grandi possono richiedere diversi minuti…"
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    RootfsExtractor.extract(
+                        requireNotNull(importedFile),
+                        File(filesDir, "debian-rootfs")
+                    )
+                }
+                extracted = true
+                status = "Estrazione completata: ${result.files} file, ${result.directories} directory, ${result.links} link. Elementi speciali ignorati: ${result.skippedSpecial}. PRoot non è ancora integrato, quindi Debian non può ancora essere avviata."
+            } catch (e: Exception) {
+                extracted = false
+                status = "Estrazione non riuscita: ${e.message ?: e.javaClass.simpleName}"
+            } finally { busy = false }
+        }
+    }
+
+    private fun removeRootfs() {
         File(filesDir, "rootfs").deleteRecursively()
+        File(filesDir, "debian-rootfs").deleteRecursively()
         importedFile = null
         checksum = null
-        status = "Archivio rimosso dalla memoria privata dell'app."
+        extracted = false
+        status = "Archivio e rootfs estratto rimossi dalla memoria privata dell'app."
     }
 }
