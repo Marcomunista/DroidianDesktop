@@ -1,6 +1,7 @@
 package it.droidian.desktop
 
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.os.Process
@@ -108,6 +109,7 @@ class ProotSession(context: Context) {
                     _running.value = false
                 }
                 append("\n[Sessione terminata: $exit]\n")
+                app.stopService(Intent(app, LinuxSessionService::class.java))
             }
         }
     }
