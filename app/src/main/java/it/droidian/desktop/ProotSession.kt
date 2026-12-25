@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.os.Process
+import android.util.Base64
 import android.os.ParcelFileDescriptor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -119,20 +120,53 @@ class ProotSession(context: Context) {
         send("export DEBIAN_FRONTEND=noninteractive; apt-get update && apt-get install -y xfce4 dbus-x11 tigervnc-standalone-server tigervnc-tools novnc websockify")
     }
 
-    fun startDesktop(): String {
+    fun startDesktop(): Pair<String, String> {
         val alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
         val random = java.security.SecureRandom()
         val password = (1..8).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
-        val script = "mkdir -p ~/.vnc && " +
-            "tigervncserver -kill :1 >/dev/null 2>&1 || true; " +
-            "if [ -f /tmp/droidian-websockify.pid ]; then kill $(cat /tmp/droidian-websockify.pid) >/dev/null 2>&1 || true; fi; " +
-            "printf '%s' '$password' | vncpasswd -f > ~/.vnc/passwd && chmod 600 ~/.vnc/passwd && " +
-            "printf '%s\\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' 'exec dbus-run-session -- startxfce4' > ~/.vnc/xstartup && " +
-            "chmod +x ~/.vnc/xstartup && " +
-            "tigervncserver :1 -localhost yes -geometry 1280x800 -depth 24 -SecurityTypes VncAuth -PasswordFile ~/.vnc/passwd && " +
-            "(websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901 >/tmp/websockify.log 2>&1 & echo $! > /tmp/droidian-websockify.pid)"
-        send(script)
-        return password
+        val token = (1..12).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
+        val script = """
+            set -eu
+            mkdir -p /root/.vnc
+            echo "Droidian: preparo TigerVNC..."
+            tigervncserver -kill :1 >/dev/null 2>&1 || true
+            if [ -f /tmp/droidian-websockify.pid ]; then
+              kill "$(cat /tmp/droidian-websockify.pid)" >/dev/null 2>&1 || true
+              rm -f /tmp/droidian-websockify.pid
+            fi
+            printf '%s' '$password' | vncpasswd -f > /root/.vnc/passwd
+            chmod 600 /root/.vnc/passwd
+            printf '%s\\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' 'exec dbus-run-session -- startxfce4' > /root/.vnc/xstartup
+            chmod +x /root/.vnc/xstartup
+            tigervncserver :1 -localhost yes -geometry 1280x800 -depth 24 -SecurityTypes VncAuth -PasswordFile /root/.vnc/passwd
+            echo "Droidian: attendo la porta VNC 5901..."
+            vnc_ok=0
+            for i in {1..30}; do
+              if ( : > /dev/tcp/127.0.0.1/5901 ) 2>/dev/null; then vnc_ok=1; break; fi
+              sleep 1
+            done
+            if [ "$vnc_ok" -ne 1 ]; then
+              echo "DROIDIAN_DESKTOP_ERROR_$token: TigerVNC non apre la porta 5901."
+              cat /root/.vnc/*.log 2>/dev/null || true
+              exit 1
+            fi
+            echo "Droidian: avvio noVNC/websockify..."
+            (websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901 >/tmp/websockify.log 2>&1 & echo $! > /tmp/droidian-websockify.pid)
+            web_ok=0
+            for i in {1..20}; do
+              if ( : > /dev/tcp/127.0.0.1/6080 ) 2>/dev/null; then web_ok=1; break; fi
+              sleep 1
+            done
+            if [ "$web_ok" -ne 1 ]; then
+              echo "DROIDIAN_DESKTOP_ERROR_$token: websockify non apre la porta 6080."
+              cat /tmp/websockify.log 2>/dev/null || true
+              exit 1
+            fi
+            echo "DROIDIAN_DESKTOP_READY_$token"
+        """.trimIndent()
+        val encoded = Base64.encodeToString(script.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        send("echo '$encoded' | base64 -d > /tmp/droidian-start-desktop.sh && bash /tmp/droidian-start-desktop.sh")
+        return password to token
     }
 
     fun send(command: String) {
