@@ -56,4 +56,27 @@ class RootfsExtractorTest {
             temp.deleteRecursively()
         }
     }
+    @Test
+    fun stripsSingleRootDirectoryWhenRequested() {
+        val temp = Files.createTempDirectory("droidian-strip-test").toFile()
+        try {
+            val archive = File(temp, "wrapped.tar")
+            TarArchiveOutputStream(archive.outputStream()).use { tar ->
+                val data = "debian".toByteArray()
+                val entry = TarArchiveEntry("debian/etc/os-release")
+                entry.size = data.size.toLong()
+                tar.putArchiveEntry(entry)
+                tar.write(data)
+                tar.closeArchiveEntry()
+                tar.finish()
+            }
+            val root = File(temp, "rootfs")
+            RootfsExtractor.extract(archive, root, stripComponents = 1)
+            assertEquals("debian", File(root, "etc/os-release").readText())
+            assertFalse(File(root, "debian").exists())
+        } finally {
+            temp.deleteRecursively()
+        }
+    }
+
 }
