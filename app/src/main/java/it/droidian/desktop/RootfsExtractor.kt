@@ -64,7 +64,16 @@ object RootfsExtractor {
                         }
                         entry.isFile -> {
                             Files.createDirectories(output.parent)
-                            Files.newOutputStream(output).use { out -> tar.copyTo(out) }
+                            Files.newOutputStream(output).use { out ->
+                                val buffer = ByteArray(64 * 1024)
+                                var remaining = entry.size
+                                while (remaining > 0) {
+                                    val read = tar.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                                    if (read < 0) error("Archivio troncato durante ${entry.name}")
+                                    out.write(buffer, 0, read)
+                                    remaining -= read
+                                }
+                            }
                             runCatching { Os.chmod(output.toString(), entry.mode and 0x1ff) }
                             files++
                         }
