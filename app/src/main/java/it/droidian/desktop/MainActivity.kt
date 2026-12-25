@@ -2,6 +2,7 @@ package it.droidian.desktop
 
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -103,9 +104,13 @@ class MainActivity : ComponentActivity() {
                                         enabled = extracted && File(applicationInfo.nativeLibraryDir, "libproot.so").isFile,
                                         onClick = {
                                             try {
+                                                val serviceIntent = Intent(this@MainActivity, LinuxSessionService::class.java)
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+                                                else startService(serviceIntent)
                                                 linuxSession.start()
                                                 showTerminal = true
                                             } catch (e: Exception) {
+                                                stopService(Intent(this@MainActivity, LinuxSessionService::class.java))
                                                 status = "Avvio Debian non riuscito: ${e.message}"
                                             }
                                         }
@@ -331,7 +336,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (isFinishing) linuxSession.stop()
+        if (isFinishing) {
+            linuxSession.stop()
+            stopService(Intent(this, LinuxSessionService::class.java))
+        }
         super.onDestroy()
     }
 }
@@ -344,6 +352,7 @@ private fun LinuxTerminalPanel(session: ProotSession, onExit: () -> Unit) {
     val scroll = rememberScrollState()
     val context = LocalContext.current
     LaunchedEffect(output) { scroll.animateScrollTo(scroll.maxValue) }
+    LaunchedEffect(running) { if (!running) context.stopService(Intent(context, LinuxSessionService::class.java)) }
     Column(
         Modifier.fillMaxSize().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
