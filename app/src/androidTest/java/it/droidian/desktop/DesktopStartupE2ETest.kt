@@ -9,21 +9,15 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.Assume.assumeTrue
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * Android launcher smoke test runs on the x86_64 CI emulator. The full Debian/PRoot
- * desktop flow is ARM64-only and is kept as a separate test for an ARM64 device.
- */
 @RunWith(AndroidJUnit4::class)
 class DesktopStartupE2ETest {
-    private val timeoutInstallMs = 20 * 60 * 1000L
-    private val timeoutDesktopMs = 8 * 60 * 1000L
-
     @Test
-    fun cleanInstall_launchesMainScreenWithoutCrash() {
+    fun cleanInstall_opensAutomaticDebianLauncherWithoutInstallerDashboard() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val packageName = context.packageName
@@ -37,21 +31,25 @@ class DesktopStartupE2ETest {
         context.startActivity(launch)
 
         assertNotNull(
-            "Main screen did not appear after a clean install",
+            "Automatic launcher did not appear",
             device.wait(Until.findObject(By.text("Droidian Desktop")), 60_000)
         )
-        assertNotNull(
-            "Debian install action is missing from the launcher",
+        assertNull(
+            "The old manual Debian installer dashboard is still exposed",
             device.findObject(By.text("Installa Debian Bookworm"))
         )
+        assertNull(
+            "The old manual desktop start action is still exposed",
+            device.findObject(By.text("Avvia Debian e desktop"))
+        )
         val processes = device.executeShellCommand("ps -A")
-        assertNotNull("Application process exited after launcher startup", processes.takeIf {
+        assertNotNull("Application process exited during automatic startup", processes.takeIf {
             it.contains(packageName)
         })
     }
 
     @Test
-    fun freshInstall_downloadsDebian_andStartsNativeDesktopWithoutCrash() {
+    fun arm64Install_automaticallyStartsNativeDesktop() {
         assumeTrue(
             "Full Debian ARM64 runtime test requires an ARM64 Android device",
             Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }
@@ -68,48 +66,19 @@ class DesktopStartupE2ETest {
         launch!!.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(launch)
 
-        assertNotNull(
-            "Main screen did not appear after a clean install",
-            device.wait(Until.findObject(By.text("Installa Debian Bookworm")), 60_000)
-        )
-
-        device.findObject(By.text("Installa Debian Bookworm")).click()
-        val installDeadline = SystemClock.uptimeMillis() + timeoutInstallMs
-        while (SystemClock.uptimeMillis() < installDeadline) {
-            val installed = device.findObject(By.textContains("Debian Bookworm ARM64 installato"))
-            if (installed != null) break
-            val error = device.findObject(By.textContains("Installazione Debian non riuscita"))
-            if (error != null) fail("Debian first-install failed: ${error.text}\n${diagnostics(device, packageName)}")
-            SystemClock.sleep(2_000)
-        }
-        assertNotNull(
-            "Debian did not finish downloading, extracting and validating within 20 minutes.\n" +
-                diagnostics(device, packageName),
-            device.findObject(By.textContains("Debian Bookworm ARM64 installato"))
-        )
-
-        val startButton = device.wait(Until.findObject(By.text("Avvia Debian e desktop")), 30_000)
-        assertNotNull("Desktop start button did not become available", startButton)
-        startButton!!.click()
-
-        val desktopDeadline = SystemClock.uptimeMillis() + timeoutDesktopMs
-        var reachedNativeActivity = false
-        var reachedXSocket = false
-        while (SystemClock.uptimeMillis() < desktopDeadline) {
-            val uiError = device.findObject(By.textContains("Avvio desktop non riuscito"))
-            if (uiError != null) fail("Desktop launch reported an error: ${uiError.text}\n${diagnostics(device, packageName)}")
+        val deadline = SystemClock.uptimeMillis() + 30 * 60 * 1000L
+        while (SystemClock.uptimeMillis() < deadline) {
+            val error = device.findObject(By.textContains("Avvio non riuscito"))
+            if (error != null) fail("Automatic Debian startup failed: ${error.text}\n${diagnostics(device, packageName)}")
 
             val activityDump = device.executeShellCommand("dumpsys activity activities")
             val processes = device.executeShellCommand("ps -A")
-            reachedNativeActivity = activityDump.contains("com.termux.x11.MainActivity")
+            val nativeActivity = activityDump.contains("com.termux.x11.MainActivity")
             val lorieProcess = processes.contains("$packageName:lorie")
-            val socketCheck = device.executeShellCommand(
+            val socket = device.executeShellCommand(
                 "run-as $packageName test -S files/debian-rootfs/tmp/.X11-unix/X0 && echo X_SOCKET_OK"
             )
-            reachedXSocket = socketCheck.contains("X_SOCKET_OK")
-
-            if (reachedNativeActivity && lorieProcess && reachedXSocket) {
-                // Ensure the server and display remain alive beyond the initial hand-off.
+            if (nativeActivity && lorieProcess && socket.contains("X_SOCKET_OK")) {
                 SystemClock.sleep(15_000)
                 val finalProcesses = device.executeShellCommand("ps -A")
                 val finalSocket = device.executeShellCommand(
@@ -119,29 +88,21 @@ class DesktopStartupE2ETest {
             }
             SystemClock.sleep(3_000)
         }
-
-        fail(
-            "Native desktop did not reach a stable state. Activity=$reachedNativeActivity, " +
-                "XSocket=$reachedXSocket.\n${diagnostics(device, packageName)}"
-        )
+        fail("Automatic startup did not reach a stable native X11 desktop.\n${diagnostics(device, packageName)}")
     }
 
     private fun diagnostics(device: UiDevice, packageName: String): String {
         val activity = runCatching { device.executeShellCommand("dumpsys activity activities") }.getOrDefault("")
         val processes = runCatching { device.executeShellCommand("ps -A") }.getOrDefault("")
-        val logs: String = try {
-            val logOutput: String = device.executeShellCommand("logcat -d -t 2500 -v brief")
-            logOutput.lineSequence()
-                .filter { line: String ->
+        val logs = runCatching {
+            device.executeShellCommand("logcat -d -t 2500 -v brief").lineSequence()
+                .filter { line ->
                     line.contains("FATAL EXCEPTION") || line.contains(packageName) ||
                         line.contains("Lorie") || line.contains("AndroidRuntime") ||
                         line.contains("proot") || line.contains("X11")
                 }
-                .toList().takeLast(250)
-                .joinToString("\n")
-        } catch (_: Exception) {
-            ""
-        }
+                .toList().takeLast(250).joinToString("\n")
+        }.getOrDefault("")
         return "ACTIVITIES:\n$activity\nPROCESSES:\n$processes\nLOGCAT:\n$logs"
     }
 }
