@@ -131,7 +131,7 @@ class ProotSession(context: Context) {
             echo "Droidian: preparo TigerVNC..."
             tigervncserver -kill :1 >/dev/null 2>&1 || true
             if [ -f /tmp/droidian-websockify.pid ]; then
-              kill "${'$'(cat /tmp/droidian-websockify.pid)}" >/dev/null 2>&1 || true
+              kill "${'(cat /tmp/droidian-websockify.pid)" >/dev/null 2>&1 || true}(cat /tmp/droidian-websockify.pid)" >/dev/null 2>&1 || true
               rm -f /tmp/droidian-websockify.pid
             chmod 600 /root/.vnc/passwd
             printf '%s\\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' 'exec dbus-run-session -- startxfce4' > /root/.vnc/xstartup
