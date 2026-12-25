@@ -8,4 +8,5 @@ build/
 captures/
 .externalNativeBuild/
 .cxx/
-\napp/src/main/jniLibs/\n
+
+app/src/main/jniLibs/
