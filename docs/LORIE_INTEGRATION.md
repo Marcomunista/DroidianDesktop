@@ -131,3 +131,12 @@ The adapter implements the Android-side protocol boundary:
 - separates display-client detach from server/session shutdown, so detaching the UI does not implicitly terminate Debian or the X server.
 
 **Integration boundary:** this is a concrete Android client-side Binder/FD component, not yet a running server. No native `CmdEntryPoint` implementation is currently creating an `ILorieServer.Stub`, no native callbacks are wired to `LorieView`, and the AIDL bridge is not yet invoked by the desktop Activity or Linux session service. The next code unit must implement the server-side Binder endpoint and native FD/surface callbacks, then connect this adapter to a real LorieView fork. CI must validate AIDL generation/compilation before treating this seam as build-verified.
+
+
+## Embedded Android library build (integration milestone)
+
+The root Gradle build now includes the pinned upstream `:lorie` Android library and its `:shell-loader:stub` compile-time module. The Droidian app depends on `:lorie`, uses the upstream `com.termux.x11.LorieApp` application lifecycle, and obtains `com.termux.x11.ICmdEntryInterface` from the library's own AIDL generation rather than maintaining a duplicate descriptor in the app. This preserves the upstream Java/JNI package names and the AIDL transaction codes expected by `libXlorie.so`.
+
+CI installs the native build prerequisites (Bison, patch, Python) and now requires `libXlorie.so` to be present in the ARM64 APK with 16 KB PT_LOAD alignment, alongside the existing PRoot libraries. The library manifest also contributes the upstream receiver and Lorie activities; the Droidian launcher activity remains the app's own launcher.
+
+This is the first attempt to compile and package the actual upstream X server as part of the single APK. It does not yet wire the Debian session launcher to start the X server, does not embed a `LorieView` in the Droidian desktop screen, and does not establish that the server renders on a physical device. CI results must be checked before claiming the native library is packaged successfully.
