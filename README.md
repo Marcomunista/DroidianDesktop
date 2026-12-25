@@ -1,52 +1,39 @@
 # Droidian Desktop
 
-Prototipo Android per predisporre un ambiente Debian ARM64 rootless tramite PRoot.
+App Android rootless per Debian ARM64, PRoot e desktop XFCE.
 
-## Stato corrente
+## Funzioni presenti nel codice
+- Installazione guidata Debian Bookworm ARM64 da archivio Termux PRoot-Distro con SHA-256 fissato e verificato.
+- Importazione manuale di rootfs alternativi tramite Storage Access Framework.
+- Estrazione TAR/TAR.GZ/TAR.XZ con protezione path traversal e verifica shell ELF AArch64.
+- PRoot ARM64 compilato dai sorgenti upstream con NDK; binario e loader inclusi nell'APK.
+- Bash avviato su PTY nativo, con sessione persistente e controlli da interfaccia.
+- Foreground service con notifica e partial wake lock per mantenere attiva la sessione durante il background.
+- Permesso Internet e DNS Android trasferito nel rootfs.
+- Selezione di una cartella Android via SAF, bind in Debian su `/mnt/shared` e sincronizzazione manuale in entrambe le direzioni.
+- Installazione guidata di XFCE, TigerVNC, noVNC e websockify tramite APT.
+- Visualizzazione desktop noVNC integrata; se Android espone un display di presentazione, viene aperta anche una finestra desktop esterna.
 
-Questa è una base di sviluppo: **non è ancora un ambiente Debian avviabile**.
-
-Disponibile nel codice:
-- Dashboard Android in Kotlin e Jetpack Compose.
-- Importazione di un archivio tramite Storage Access Framework.
-- Copia nella memoria privata dell'app e calcolo SHA-256.
-- Estrazione di archivi tar, tar.gz e tar.xz.
-- Verifica ELF della shell Debian e controllo dell'architettura AArch64 dopo l'estrazione.
-- Controlli anti path traversal, creazione di file/directory e link simbolici/hardlink confinati al rootfs.
-- Workflow GitHub Actions per compilare l'APK debug e pubblicarlo come artifact della CI.
-
-Limiti attuali dell'estrattore:
-- I device node e le FIFO vengono ignorati intenzionalmente.
-- Proprietari, gruppi e ACL non vengono ripristinati.
-- Archivi con formati diversi da tar, gzip o xz non sono supportati.
-- L'hash SHA-256 identifica il file importato, ma non ne certifica la provenienza.
-
-Non ancora disponibile:
-- Runtime PRoot ARM64.
-- Avvio effettivo di Debian, Bash e APT.
-- Bind mount delle directory Android e networking controllato.
-- XFCE, server grafico e sessione desktop.
-- Collegamento/casting verso monitor esterno.
-- Test su Nothing Phone (3a) Lite / Android 16.
-- PRoot, shell interattiva, APT e desktop grafico non sono ancora integrati: questa build non va considerata un ambiente Linux completo.
+## Limiti da verificare
+- Il terminale usa un PTY reale ma l'interfaccia attuale è ancora un terminale testuale essenziale, non un emulatore completo di tutte le sequenze ANSI.
+- La sessione Linux deve rimanere attiva mentre il desktop VNC è in uso; il foreground service e la ripresa affidabile in background sono ancora da completare.
+- La disponibilità di display estesi dipende dal sistema Android e dalla modalità di collegamento/casting; il mirroring wireless non equivale a un monitor esteso.
+- Il rootfs Debian è un'immagine Bookworm datata, da aggiornare con `apt update && apt full-upgrade` al primo avvio.
+- Le prestazioni, l'accesso a periferiche e la compatibilità di PRoot devono essere provati sul Nothing Phone (3a) Lite / Android 16.
+- Non è previsto accesso root Android: `-0` simula l'utente root soltanto dentro PRoot.
 
 ## Build locale
 
-Aprire il progetto con Android Studio recente, JDK 17 e Android SDK 36. Eseguire:
+Requisiti: JDK 17, Android SDK 36, Android NDK 29.0.14206865, CMake 3.31.6, Bash, curl, tar, patch, sha256sum.
 
 ```bash
+sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.31.6"
+ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865" ABIS=arm64-v8a bash scripts/proot/build.sh
 gradle :app:assembleDebug
 ```
 
-La CI GitHub tenta la stessa build a ogni push e pull request.
+La CI compila PRoot, la libreria PTY e l'APK, poi esegue i test unitari. L'APK va considerato pronto solo dopo build riuscita e test sul dispositivo.
 
-## Roadmap
+## Licenze
 
-1. Build riproducibile e test automatici.
-2. Verifica ARM64 del rootfs e hardening dell'estrattore.
-3. Integrare PRoot ARM64 e bootstrap Debian.
-4. Implementare shell, process lifecycle, storage condiviso e networking.
-5. Integrare sessione desktop e modalità schermo esterno compatibili con il dispositivo.
-
-
-CI verification branch.
+Il progetto è GPL-3.0-or-later. Vedere `LICENSE` e `THIRD_PARTY_NOTICES.md` per PRoot, talloc e codice PTY derivato.
