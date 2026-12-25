@@ -28,6 +28,7 @@ object RootfsExtractor {
 
         val root = destination.canonicalFile.toPath()
         val pendingHardLinks = mutableListOf<Pair<Path, Path>>()
+        val pendingDirectoryModes = mutableListOf<Pair<Path, Int>>()
         val pendingSymbolicLinks = mutableListOf<Triple<Path, Path, String>>()
         var files = 0
         var directories = 0
@@ -43,6 +44,7 @@ object RootfsExtractor {
                     when {
                         entry.isDirectory -> {
                             Files.createDirectories(output)
+                            pendingDirectoryModes += output to (entry.mode and 0xfff)
                             directories++
                         }
                         entry.isSymbolicLink -> {
@@ -77,7 +79,7 @@ object RootfsExtractor {
                                     remaining -= read
                                 }
                             }
-                            runCatching { Os.chmod(output.toString(), entry.mode and 0x1ff) }
+                            runCatching { Os.chmod(output.toString(), entry.mode and 0xfff) }
                             files++
                         }
                         else -> skipped++
@@ -98,6 +100,9 @@ object RootfsExtractor {
                 Files.createDirectories(link.parent)
                 val relativeTarget = link.parent.relativize(target).toString()
                 Os.symlink(relativeTarget, link.toString())
+            }
+            pendingDirectoryModes.sortedByDescending { it.first.nameCount }.forEach { (path, mode) ->
+                runCatching { Os.chmod(path.toString(), mode) }
             }
             return Result(files, directories, links, skipped)
         } catch (e: Exception) {
