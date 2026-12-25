@@ -17,7 +17,7 @@ The current app build at commit `84a5aff71b9160d23fd2c05d71d27efb65702a46` is gr
 
 ## Lorie source findings
 
-Upstream: [termux/termux-x11](https://github.com/termux/termux-x11), GPL-3.0-or-later.
+Upstream: [termux/termux-x11](https://github.com/termux/termux-x11), GPL-3.0-or-later. The upstream repository is now pinned as a Git submodule at `third_party/termux-x11`, commit `9c566abe760ef2843403c058f538e3d5ac0a67b8`. Its nested native dependencies are declared by the upstream `.gitmodules`; initialize them recursively before attempting the native build. The current Android CI intentionally does not initialize or compile this submodule yet, so the existing green build must not be interpreted as a Lorie build.
 
 The relevant implementation is larger than a view class:
 
@@ -32,7 +32,7 @@ Therefore, importing only `LorieView.java`, or packaging the shell-loader, is in
 
 ## Integration milestones
 
-1. **Vendor and audit upstream sources.** Pin an exact upstream commit; include GPL-3.0 license text, copyright notices, source modifications and all required third-party notices. Inventory Git submodules and generated/native assets before importing.
+1. **Vendor and audit upstream sources.** DONE: pin the upstream repository as a submodule at an exact commit. NEXT: initialize its nested submodules, inventory their licenses, and include GPL-3.0 license text, copyright notices, source modifications and all required third-party notices before distributing a combined APK.
 2. **Build the native server in this app.** Adapt the Lorie Gradle/CMake module to DroidianDesktop's application ID and NDK/toolchain. Remove assumptions that a second Termux:X11 APK or shell-loader is installed.
 3. **Create an in-app server lifecycle.** Start and stop the native X server under the user-started Linux session service. Replace the external ACTION_START/package broadcast dependency with an in-process or app-internal Binder/FD bridge. Preserve the upstream ownership/lifecycle guarantees for FDs and server shutdown.
 4. **Embed the native display.** Add a desktop Activity/Compose AndroidView backed by LorieView and connect it to the in-app server. Keep Android input, resize, density and keyboard handling.
