@@ -18,11 +18,14 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontFamily
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -36,10 +39,12 @@ class MainActivity : ComponentActivity() {
     private var importedFile by mutableStateOf<File?>(null)
     private var checksum by mutableStateOf<String?>(null)
     private var extracted by mutableStateOf(false)
+    private var showTerminal by mutableStateOf(false)
+    private lateinit var linuxSession: ProotSession
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        importedFile = File(filesDir, "rootfs/debian-rootfs.tar").takeIf { it.isFile }
+        linuxSession = ProotSession(this)\n        importedFile = File(filesDir, "rootfs/debian-rootfs.tar").takeIf { it.isFile }
         extracted = false
         setContent {
             MaterialTheme {
@@ -67,7 +72,7 @@ class MainActivity : ComponentActivity() {
                                 Button(enabled = !busy && importedFile?.exists() == true && !extracted, onClick = { extractRootfs() }) {
                                     Text("Estrai rootfs")
                                 }
-                                OutlinedButton(enabled = !busy && (importedFile?.exists() == true || extracted), onClick = { removeRootfs() }) {
+                                Button(enabled = extracted && File(applicationInfo.nativeLibraryDir, "libproot.so").isFile, onClick = {\n                                    try { linuxSession.start(); showTerminal = true }\n                                    catch (e: Exception) { status = "Avvio Debian non riuscito: ${e.message}" }\n                                }) { Text("Avvia Debian") }\n                                OutlinedButton(enabled = !busy && (importedFile?.exists() == true || extracted), onClick = {
                                     Text("Rimuovi rootfs")
                                 }
                             }
@@ -148,7 +153,7 @@ class MainActivity : ComponentActivity() {
                 val validation = RootfsValidator.validate(File(filesDir, "debian-rootfs"))
                 extracted = validation.valid
                 status = if (validation.valid) {
-                    "Rootfs estratto e verificato: ${result.files} file, ${result.directories} directory, ${result.links} link. Architettura: ${validation.architecture}. Shell: ${validation.shellPath}. Elementi speciali ignorati: ${result.skippedSpecial}. PRoot non è ancora integrato, quindi Debian non può ancora essere avviata."
+                    "Rootfs estratto e verificato: ${result.files} file, ${result.directories} directory, ${result.links} link. Architettura: ${validation.architecture}. Shell: ${validation.shellPath}. Elementi speciali ignorati: ${result.skippedSpecial}."
                 } else {
                     "Archivio estratto ma rootfs non valido: ${validation.message} Puoi importare un altro archivio e riprovare."
                 }
@@ -166,5 +171,45 @@ class MainActivity : ComponentActivity() {
         checksum = null
         extracted = false
         status = "Archivio e rootfs estratto rimossi dalla memoria privata dell'app."
+    }
+}
+
+
+@Composable
+private fun LinuxTerminalPanel(session: ProotSession, onExit: () -> Unit) {
+    val output by session.output.collectAsState()
+    val running by session.running.collectAsState()
+    var command by remember { mutableStateOf("") }
+    val scroll = rememberScrollState()
+    LaunchedEffect(output) { scroll.animateScrollTo(scroll.maxValue) }
+    Column(
+        Modifier.fillMaxSize().padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text("Debian ARM64", style = MaterialTheme.typography.headlineSmall)
+        Text(if (running) "Sessione attiva · PRoot rootless" else "Sessione terminata")
+        Text(
+            output,
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(8.dp),
+            fontFamily = FontFamily.Monospace,
+            style = MaterialTheme.typography.bodySmall
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = command,
+                onValueChange = { command = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text("Comando Bash") }
+            )
+            Button(enabled = running && command.isNotBlank(), onClick = {
+                runCatching { session.send(command) }
+                command = ""
+            }) { Text("Invia") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { session.stop(); onExit() }) { Text("Ferma Debian") }
+            OutlinedButton(onClick = onExit) { Text("Torna alla dashboard") }
+        }
     }
 }
