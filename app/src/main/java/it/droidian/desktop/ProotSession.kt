@@ -127,7 +127,19 @@ class ProotSession(context: Context) {
         val token = (1..12).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
         val script = """
             set -eu
-            mkdir -p /root/.vnc
+            export DEBIAN_FRONTEND=noninteractive
+            if ! command -v tigervncserver >/dev/null 2>&1 || ! command -v websockify >/dev/null 2>&1 || [ ! -x /usr/bin/startxfce4 ]; then
+              echo "Droidian: preparo automaticamente XFCE, TigerVNC e noVNC (solo la prima volta)..."
+              apt-get update
+              apt-get install -y xfce4 dbus-x11 tigervnc-standalone-server tigervnc-tools novnc websockify
+            fi
+            mkdir -p /etc /root/.vnc
+            touch /etc/hosts
+            grep -qE '(^|[[:space:]])localhost([[:space:]]|$)' /etc/hosts || printf '127.0.0.1 localhost\n' >> /etc/hosts
+            current_host="$(hostname 2>/dev/null | tr -cd 'A-Za-z0-9.-' | cut -c1-64)"
+            [ -n "$current_host" ] || current_host=droidian
+            grep -qE '(^|[[:space:]])droidian([[:space:]]|$)' /etc/hosts || printf '127.0.1.1 %s droidian\n' "$current_host" >> /etc/hosts
+            printf 'droidian\n' > /etc/hostname
             echo "Droidian: preparo TigerVNC..."
             tigervncserver -kill :1 >/dev/null 2>&1 || true
             if [ -f /tmp/droidian-websockify.pid ]; then
