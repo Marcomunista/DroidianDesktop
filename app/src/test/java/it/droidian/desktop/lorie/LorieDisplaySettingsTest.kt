@@ -13,7 +13,7 @@ class LorieDisplaySettingsTest {
             scalePercent = 100,
         ).resolve(2340, 1080)
 
-        assertEquals(2344, size.width) // 2340 rounds down to the nearest 8: 2336
+        assertEquals(2336, size.width) // 2340 rounds down to the nearest 8
         assertEquals(1080, size.height)
         assertFalse(size.stretch)
     }
