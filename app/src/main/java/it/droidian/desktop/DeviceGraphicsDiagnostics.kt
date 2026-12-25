@@ -52,7 +52,7 @@ object DeviceGraphicsDiagnostics {
     }
 
     private fun readEglRenderer(): String {
-        val egl = EGL10 = EGLContextEgl()
+        val egl = javax.microedition.khronos.egl.EGLContext.getEGL() as EGL10
         val display = egl.eglGetDisplay(EGL10.EGL_DEFAULT_DISPLAY)
         check(display != EGL10.EGL_NO_DISPLAY) { "eglGetDisplay returned EGL_NO_DISPLAY" }
         val version = IntArray(2)
@@ -89,9 +89,5 @@ object DeviceGraphicsDiagnostics {
         } finally {
             egl.eglTerminate(display)
         }
-    }
-
-    private fun EGLContextEgl(): EGL10 = EGL10::class.java.let {
-        javax.microedition.khronos.egl.EGLContext.getEGL() as EGL10
     }
 }
