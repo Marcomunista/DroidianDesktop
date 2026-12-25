@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.os.Process
+import android.os.ParcelFileDescriptor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
@@ -23,6 +24,7 @@ class ProotSession(context: Context) {
     private var pid = 0
     private var masterFd = -1
     private var terminalInput: FileOutputStream? = null
+    private var terminalPfd: ParcelFileDescriptor? = null
     private val inputLock = Any()
 
     private val _output = MutableStateFlow("Droidian Desktop — terminale Debian\n")
@@ -72,12 +74,14 @@ class ProotSession(context: Context) {
         check(fd >= 0 && child[0] > 0) { "Impossibile creare il terminale PTY." }
         pid = child[0]
         masterFd = fd
-        terminalInput = FileOutputStream(fd)
+        val pfd = ParcelFileDescriptor.fromFd(fd)
+        terminalPfd = pfd
+        terminalInput = FileOutputStream(pfd.fileDescriptor)
         _running.value = true
         append("Avviata Debian ARM64 con PRoot. Root è simulato: non sono concessi privilegi Android.\n")
 
         io.execute {
-            val stream = FileInputStream(fd)
+            val stream = FileInputStream(pfd.fileDescriptor)
             val buffer = ByteArray(4096)
             try {
                 while (true) {
@@ -89,11 +93,13 @@ class ProotSession(context: Context) {
                 append("\nErrore terminale: ${e.message}\n")
             } finally {
                 val exit = runCatching { Pty.waitFor(child[0]) }.getOrDefault(-1)
+                runCatching { pfd.close() }
                 runCatching { Pty.close(fd) }
                 synchronized(this) {
                     if (masterFd == fd) {
                         masterFd = -1
                         terminalInput = null
+                        terminalPfd = null
                         pid = 0
                     }
                     _running.value = false
