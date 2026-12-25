@@ -98,15 +98,19 @@ class DesktopStartupE2ETest {
     private fun diagnostics(device: UiDevice, packageName: String): String {
         val activity = runCatching { device.executeShellCommand("dumpsys activity activities") }.getOrDefault("")
         val processes = runCatching { device.executeShellCommand("ps -A") }.getOrDefault("")
-        val logs = runCatching {
-            device.executeShellCommand("logcat -d -t 2500 -v brief")
-                .lineSequence()
-                .filter { it.contains("FATAL EXCEPTION") || it.contains(packageName) ||
-                    it.contains("Lorie") || it.contains("AndroidRuntime") ||
-                    it.contains("proot") || it.contains("X11") }
+        val logs: String = try {
+            val logOutput: String = device.executeShellCommand("logcat -d -t 2500 -v brief")
+            logOutput.lineSequence()
+                .filter { line: String ->
+                    line.contains("FATAL EXCEPTION") || line.contains(packageName) ||
+                        line.contains("Lorie") || line.contains("AndroidRuntime") ||
+                        line.contains("proot") || line.contains("X11")
+                }
                 .takeLast(250)
                 .joinToString("\n")
-        }.getOrDefault("")
+        } catch (_: Exception) {
+            ""
+        }
         return "ACTIVITIES:\n$activity\nPROCESSES:\n$processes\nLOGCAT:\n$logs"
     }
 }
