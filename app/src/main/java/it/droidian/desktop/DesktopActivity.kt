@@ -2,6 +2,9 @@ package it.droidian.desktop
 
 import android.annotation.SuppressLint
 import android.os.Bundle
+import android.hardware.display.DisplayManager
+import android.app.Presentation
+import android.view.Display
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -18,10 +21,15 @@ import androidx.compose.ui.viewinterop.AndroidView
 
 /** noVNC client for the loopback-only TigerVNC server inside the Debian rootfs. */
 class DesktopActivity : ComponentActivity() {
+    private var externalPresentation: Presentation? = null
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val password = intent.getStringExtra(EXTRA_PASSWORD).orEmpty()
+        val displayManager = getSystemService(DisplayManager::class.java)
+        displayManager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).firstOrNull()?.let { display ->
+            externalPresentation = ExternalDesktopPresentation(this, display).also { runCatching { it.show() } }
+        }
         setContent {
             MaterialTheme {
                 Column(Modifier.fillMaxSize()) {
@@ -46,7 +54,31 @@ class DesktopActivity : ComponentActivity() {
         }
     }
 
+    override fun onDestroy() {
+        externalPresentation?.dismiss()
+        externalPresentation = null
+        super.onDestroy()
+    }
+
     companion object {
         const val EXTRA_PASSWORD = "vnc_password"
+    }
+}
+
+private class ExternalDesktopPresentation(
+    context: android.content.Context,
+    display: Display
+) : Presentation(context, display) {
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val web = WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            webChromeClient = WebChromeClient()
+            webViewClient = WebViewClient()
+            loadUrl("http://127.0.0.1:6080/vnc.html?host=127.0.0.1&port=6080&path=websockify&autoconnect=true&resize=scale")
+        }
+        setContentView(web)
     }
 }
