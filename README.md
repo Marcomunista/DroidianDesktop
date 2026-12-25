@@ -6,7 +6,7 @@ App Android rootless per Debian ARM64, PRoot e desktop XFCE.
 - Installazione guidata Debian Bookworm ARM64 da archivio Termux PRoot-Distro con SHA-256 fissato e verificato.
 - Importazione manuale di rootfs alternativi tramite Storage Access Framework.
 - Estrazione TAR/TAR.GZ/TAR.XZ con protezione path traversal, rimozione del prefisso dell'archivio Termux e ripristino dei permessi delle directory; verifica shell ELF AArch64.
-- PRoot ARM64 compilato dai sorgenti upstream con NDK; binario e loader inclusi nell'APK.
+- PRoot ARM64 compilato dai sorgenti upstream con NDK; binario e loader inclusi nell'APK, con allineamento ELF a 16 KB per i dispositivi Android recenti.
 - Bash avviato su PTY nativo, con sessione persistente, invio comandi e tasti Ctrl+C/Ctrl+D.
 - Foreground service di tipo special-use con notifica e partial wake lock per mantenere attiva la sessione Linux a lungo durante il background.
 - Permesso Internet e DNS Android trasferito nel rootfs.
