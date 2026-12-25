@@ -101,20 +101,40 @@ class MainActivity : ComponentActivity() {
                                         Text("Estrai rootfs")
                                     }
                                     Button(
-                                        enabled = extracted && File(applicationInfo.nativeLibraryDir, "libproot.so").isFile,
+                                        enabled = extracted && !busy && File(applicationInfo.nativeLibraryDir, "libproot.so").isFile,
                                         onClick = {
-                                            try {
-                                                val serviceIntent = Intent(this@MainActivity, LinuxSessionService::class.java)
-                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
-                                                else startService(serviceIntent)
-                                                linuxSession.start()
-                                                showTerminal = true
-                                            } catch (e: Exception) {
-                                                stopService(Intent(this@MainActivity, LinuxSessionService::class.java))
-                                                status = "Avvio Debian non riuscito: ${e.message}"
+                                            lifecycleScope.launch {
+                                                busy = true
+                                                try {
+                                                    val serviceIntent = Intent(this@MainActivity, LinuxSessionService::class.java)
+                                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+                                                    else startService(serviceIntent)
+                                                    linuxSession.start()
+                                                    status = "Debian avviata. Installazione automatica dei componenti desktop…"
+                                                    linuxSession.prepareDesktop()
+                                                    val (tmpDir, xkbRoot) = linuxSession.lorieServerPaths()
+                                                    val lorieService = Intent().setClassName(
+                                                        packageName, "com.termux.x11.LorieServerService"
+                                                    ).putExtra("droidian.lorie.tmp", tmpDir)
+                                                        .putExtra("droidian.lorie.xkb", xkbRoot)
+                                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(lorieService)
+                                                    else startService(lorieService)
+                                                    showTerminal = true
+                                                    startActivity(
+                                                        Intent().setClassName(packageName, "com.termux.x11.MainActivity")
+                                                    )
+                                                    linuxSession.startDesktopSession()
+                                                    status = "Server X nativo avviato. Avvio della sessione XFCE…"
+                                                } catch (e: Exception) {
+                                                    stopService(Intent(this@MainActivity, LinuxSessionService::class.java))
+                                                    stopService(Intent().setClassName(packageName, "com.termux.x11.LorieServerService"))
+                                                    status = "Avvio desktop non riuscito: ${e.message}"
+                                                } finally {
+                                                    busy = false
+                                                }
                                             }
                                         }
-                                    ) { Text("Avvia Debian") }
+                                    ) { Text("Avvia Debian e desktop") }
                                     OutlinedButton(
                                         enabled = !busy && (importedFile?.exists() == true || extracted),
                                         onClick = { removeRootfs() }
