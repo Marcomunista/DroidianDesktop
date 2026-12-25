@@ -145,8 +145,13 @@ class MainActivity : ComponentActivity() {
                         File(filesDir, "debian-rootfs")
                     )
                 }
-                extracted = true
-                status = "Estrazione completata: ${result.files} file, ${result.directories} directory, ${result.links} link. Elementi speciali ignorati: ${result.skippedSpecial}. PRoot non è ancora integrato, quindi Debian non può ancora essere avviata."
+                val validation = RootfsValidator.validate(File(filesDir, "debian-rootfs"))
+                extracted = validation.valid
+                status = if (validation.valid) {
+                    "Rootfs estratto e verificato: ${result.files} file, ${result.directories} directory, ${result.links} link. Architettura: ${validation.architecture}. Shell: ${validation.shellPath}. Elementi speciali ignorati: ${result.skippedSpecial}. PRoot non è ancora integrato, quindi Debian non può ancora essere avviata."
+                } else {
+                    "Archivio estratto ma rootfs non valido: ${validation.message} Puoi importare un altro archivio e riprovare."
+                }
             } catch (e: Exception) {
                 extracted = false
                 status = "Estrazione non riuscita: ${e.message ?: e.javaClass.simpleName}"
