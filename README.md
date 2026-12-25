@@ -1,48 +1,37 @@
 # Droidian Desktop
 
-App Android rootless per avviare Debian ARM64 tramite PRoot.
+App Android rootless per Debian ARM64, PRoot e desktop XFCE.
 
-## Stato
+## Funzioni presenti nel codice
+- Installazione guidata Debian Bookworm ARM64 da archivio Termux PRoot-Distro con SHA-256 fissato e verificato.
+- Importazione manuale di rootfs alternativi tramite Storage Access Framework.
+- Estrazione TAR/TAR.GZ/TAR.XZ con protezione path traversal e verifica shell ELF AArch64.
+- PRoot ARM64 compilato dai sorgenti upstream con NDK; binario e loader inclusi nell'APK.
+- Bash avviato su PTY nativo, con sessione persistente e controlli da interfaccia.
+- Permesso Internet e DNS Android trasferito nel rootfs.
+- Installazione guidata di XFCE, TigerVNC, noVNC e websockify tramite APT.
+- Visualizzazione desktop noVNC integrata; se Android espone un display di presentazione, viene aperta anche una finestra desktop esterna.
 
-Questa è una build di sviluppo. Le funzionalità devono superare la CI e i test su dispositivo prima di essere considerate stabili.
-
-### Implementato nel codice
-- Importazione di un rootfs Debian ARM64 tramite selettore documenti Android.
-- Estrazione TAR/TAR.GZ/TAR.XZ con controlli anti path traversal.
-- Verifica che la shell del rootfs sia un eseguibile ELF AArch64.
-- Sorgenti e script riproducibili per compilare PRoot ARM64 con Android NDK 29.
-- Packaging di PRoot e loader nativi dentro l'APK (cartella jniLibs, estrazione legacy).
-- Avvio del processo PRoot con bind di /dev, /proc e /sys, root simulato e shell Bash.
-- Prima interfaccia terminale a comandi, con invio di comandi alla shell persistente.
-- DNS del container aggiornato con i resolver Android; permesso INTERNET dichiarato.
-
-### Ancora da completare
-- Terminale PTY completo (controllo job, curses, input raw e rendering ANSI).
-- Installazione guidata di Debian con download e verifica del rootfs, invece dell'importazione manuale.
-- XFCE e server X11/Wayland integrato.
-- Condivisione cartelle Android e gestione SAF.
-- Sessioni in foreground service e ripresa affidabile in background.
-- Casting/desktop su display wireless; HDMI diretto non va dato per scontato sul dispositivo.
-- Test reale su Nothing Phone (3a) Lite con Android 16.
+## Limiti da verificare
+- Il terminale usa un PTY reale ma l'interfaccia attuale è ancora un terminale testuale essenziale, non un emulatore completo di tutte le sequenze ANSI.
+- La sessione Linux deve rimanere attiva mentre il desktop VNC è in uso; il foreground service e la ripresa affidabile in background sono ancora da completare.
+- La disponibilità di display estesi dipende dal sistema Android e dalla modalità di collegamento/casting; il mirroring wireless non equivale a un monitor esteso.
+- Il rootfs Debian è un'immagine Bookworm datata, da aggiornare con `apt update && apt full-upgrade` al primo avvio.
+- Le prestazioni, l'accesso a periferiche e la compatibilità di PRoot devono essere provati sul Nothing Phone (3a) Lite / Android 16.
+- Non è previsto accesso root Android: `-0` simula l'utente root soltanto dentro PRoot.
 
 ## Build locale
 
-Requisiti: JDK 17, Android SDK 36, Android NDK 29.0.14206865, Bash, curl, tar, patch, sha256sum.
+Requisiti: JDK 17, Android SDK 36, Android NDK 29.0.14206865, CMake 3.31.6, Bash, curl, tar, patch, sha256sum.
 
 ```bash
-sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
+sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.31.6"
 ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865" ABIS=arm64-v8a bash scripts/proot/build.sh
 gradle :app:assembleDebug
 ```
 
-La CI esegue la stessa compilazione e i test unitari. L'APK è considerato utilizzabile solo dopo una build riuscita e test sul dispositivo.
+La CI compila PRoot, la libreria PTY e l'APK, poi esegue i test unitari. L'APK va considerato pronto solo dopo build riuscita e test sul dispositivo.
 
-## PRoot / talloc
+## Licenze
 
-Il build script usa sorgenti upstream versionate e verifica gli SHA-256 prima della compilazione:
-- PRoot Termux v5.1.107.96 (GPL-2.0-or-later).
-- talloc 2.5.0 (LGPL-3.0-or-later).
-
-Vedere `scripts/proot/` per configurazione e patch. I binari generati non sono committati nel repository: la CI li compila e li inserisce nell'APK.
-
-PTY native per Bash interattiva incluso nella build NDK.
+Il progetto è GPL-3.0-or-later. Vedere `LICENSE` e `THIRD_PARTY_NOTICES.md` per PRoot, talloc e codice PTY derivato.
