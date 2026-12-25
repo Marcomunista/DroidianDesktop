@@ -25,6 +25,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -281,6 +283,7 @@ private fun LinuxTerminalPanel(session: ProotSession, onExit: () -> Unit) {
     val running by session.running.collectAsState()
     var command by remember { mutableStateOf("") }
     val scroll = rememberScrollState()
+    val context = LocalContext.current
     LaunchedEffect(output) { scroll.animateScrollTo(scroll.maxValue) }
     Column(
         Modifier.fillMaxSize().padding(12.dp),
@@ -306,6 +309,19 @@ private fun LinuxTerminalPanel(session: ProotSession, onExit: () -> Unit) {
                 runCatching { session.send(command) }
                 command = ""
             }) { Text("Invia") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(enabled = running, onClick = { runCatching { session.installDesktopPackages() } }) {
+                Text("Installa XFCE + VNC")
+            }
+            Button(enabled = running, onClick = {
+                runCatching {
+                    val password = session.startDesktop()
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        context.startActivity(Intent(context, DesktopActivity::class.java).putExtra(DesktopActivity.EXTRA_PASSWORD, password))
+                    }, 3500)
+                }
+            }) { Text("Avvia desktop") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { session.stop(); onExit() }) { Text("Ferma Debian") }
