@@ -46,7 +46,7 @@ class ProotSession(context: Context) {
 
         val argv = arrayOf(
             proot.absolutePath,
-            "--kill-on-exit", "--link2symlink", "-0",
+            "--kill-on-exit", "--link2symlink", "--sysvipc", "-0",
             "-r", rootfs.absolutePath,
             "-b", "/dev", "-b", "/proc", "-b", "/sys",
             "-b", "/dev/urandom:/dev/random",
