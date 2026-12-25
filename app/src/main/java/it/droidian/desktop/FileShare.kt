@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
+import java.nio.file.Files
 
 /** Copies a SAF-selected Android folder into the private bind directory and back on request. */
 object FileShare {
@@ -17,7 +18,10 @@ object FileShare {
     private fun copyInto(context: Context, source: DocumentFile, target: File): Int {
         var count = 0
         source.listFiles().forEach { child ->
-            val safeName = child.name?.replace("/", "_")?.takeIf { it.isNotBlank() } ?: return@forEach
+            val safeName = child.name?.replace(Regex("[^A-Za-z0-9._ -]"), "_")?.take(128)?.takeIf { it.isNotBlank() && it != "." && it != ".." } ?: return@forEach
+            if (Files.isSymbolicLink(child.toPath())) return@forEach
+            val canonical = child.canonicalFile
+            if (!canonical.toPath().startsWith(source.canonicalFile.toPath())) return@forEach
             if (child.isDirectory) {
                 count += copyInto(context, child, File(target, safeName).apply { mkdirs() })
             } else if (child.isFile) {
