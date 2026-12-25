@@ -2,31 +2,42 @@
 
 Prototipo Android per predisporre un ambiente Debian ARM64 rootless tramite PRoot.
 
-## Stato della versione 0.3
+## Stato corrente
 
-Questa è una base di sviluppo, non una release pronta all'uso.
+La build attuale è una **prima base Android**, non un sistema Debian completo.
 
-- App Android in Kotlin e Jetpack Compose.
-- Schermata di installazione Debian manuale.
-- Importazione prototipale di archivi rootfs tramite Storage Access Framework.
-- Verifica SHA-256 e controlli anti path traversal durante l'estrazione.
+Disponibile nel codice:
+- Dashboard Android in Kotlin e Jetpack Compose.
+- Selettore documenti Android per importare un archivio.
+- Copia dell'archivio nella memoria privata dell'app.
+- Calcolo SHA-256 e gestione/rimozione dell'archivio importato.
+- Workflow GitHub Actions per compilare l'APK debug e pubblicarlo come artifact della CI.
 
-## Funzionalità ancora da completare
+Non ancora disponibile:
+- Estrazione completa del rootfs (inclusi symlink e hardlink).
+- Runtime PRoot ARM64.
+- Avvio di Debian, Bash e APT.
+- XFCE, server grafico e sessione desktop.
+- Collegamento/casting verso monitor esterno.
 
-- Integrare e configurare PRoot per ARM64.
-- Gestire correttamente symlink e hardlink del rootfs Debian.
-- Completare installazione, avvio e arresto dell'ambiente Debian.
-- Integrare terminale Bash, APT, condivisione file e sessione desktop XFCE.
-- Verificare build e funzionamento su dispositivi Android reali.
+## Build locale
 
-## Requisiti di sviluppo
+Aprire il progetto con Android Studio recente, JDK 17 e Android SDK 36, quindi eseguire:
 
-Android Studio con Android SDK 36. Il progetto usa Kotlin, Jetpack Compose e Gradle Kotlin DSL.
+```bash
+gradle :app:assembleDebug
+```
 
-## Nota hardware
+La CI GitHub prova la stessa build a ogni push e pull request.
 
-L'uscita video cablata USB-C/DisplayPort non è presunta; per monitor esterni va verificato il supporto effettivo del dispositivo e valutato il casting wireless.
+## Sicurezza e limiti
 
-## Licenza
+L'importazione conserva il file selezionato come archivio e ne calcola l'hash. Non esegue script, non monta immagini e non avvia codice contenuto nell'archivio. L'hash non certifica l'affidabilità della fonte.
 
-Da definire.
+## Roadmap
+
+1. Rendere riproducibile la build Android e correggere gli errori CI.
+2. Implementare estrazione rootfs sicura, inclusi link e permessi Unix.
+3. Integrare PRoot ARM64 e bootstrap Debian.
+4. Implementare shell, process lifecycle, storage condiviso e networking.
+5. Integrare sessione desktop e modalità schermo esterno compatibili con il dispositivo.
