@@ -106,7 +106,7 @@ class DesktopStartupE2ETest {
                         line.contains("Lorie") || line.contains("AndroidRuntime") ||
                         line.contains("proot") || line.contains("X11")
                 }
-                .takeLast(250)
+                .toList().takeLast(250)
                 .joinToString("\n")
         } catch (_: Exception) {
             ""
