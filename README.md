@@ -26,7 +26,7 @@ Il manifest dei pacchetti rende ripetibile la scelta delle dipendenze, ma non ga
 
 Lorie fornisce il server X11 e l'integrazione con le superfici Android. LXQt o XFCE sono processi Debian avviati sopra DISPLAY=:0 con dbus-run-session. Il server non installa né seleziona un desktop environment: questa responsabilità appartiene al profilo Debian.
 
-Il launcher attende il socket /tmp/.X11-unix/X0 prima di aprire il client Android. Se il server fallisce, il servizio scrive una diagnostica in .droidian-lorie-error dentro TMPDIR, che viene mostrata dal launcher.
+Il launcher attende il socket /tmp/.X11-unix/X0 prima di aprire il client Android. Se il server fallisce, il servizio scrive una diagnostica in .droidian-lorie-error-<token> dentro TMPDIR, che viene mostrata dal launcher.
 
 ## Stato e verifiche
 
