@@ -38,7 +38,7 @@ LorieServerService owns the embedded X server in Android process :lorie. It does
 5. opens the Android Lorie activity;
 6. launches the selected session on DISPLAY=:0.
 
-The Lorie process writes startup failures to TMPDIR/.droidian-lorie-error. This shared file is used because Android SharedPreferences are not a reliable cross-process readiness channel.
+The Lorie process writes startup failures to TMPDIR/.droidian-lorie-error-<token>. The per-start started/error markers carry a unique token so stale files from an earlier Lorie process cannot satisfy a new readiness check; this also avoids using SharedPreferences as a cross-process readiness channel.
 
 ## LXC feasibility gate
 
