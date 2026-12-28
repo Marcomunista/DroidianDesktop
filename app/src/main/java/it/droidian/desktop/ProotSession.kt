@@ -139,8 +139,8 @@ class ProotSession(context: Context) {
                 "else if apt-get update && apt-get install -y --no-install-recommends $packages && " +
                 "command -v ${environment.sessionCommand} >/dev/null 2>&1 && [ -d /usr/share/X11/xkb ] && " +
                 "mkdir -p /var/lib/droidian-desktop/profiles && touch \"\$profile\"; then " +
-                "result=0; else result=\\$?; fi; fi; " +
-                "printf '\\n%s%s:%s\\n' \\$tag \\$suffix \\$result"
+                "result=0; else result=\$?; fi; fi; " +
+                "printf '\\n%s%s:%s\\n' \$tag \$suffix \$result"
         )
         val outputAtCompletion = withTimeout(20 * 60 * 1000L) {
             output.first { text ->
