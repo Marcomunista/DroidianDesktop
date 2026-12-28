@@ -22,6 +22,14 @@ I pacchetti desktop sono definiti in DesktopEnvironment.kt. Ogni profilo ha un I
 
 Il manifest dei pacchetti rende ripetibile la scelta delle dipendenze, ma non garantisce ancora build bit-per-bit identiche: le versioni dei pacchetti arrivano dai repository Debian Bookworm configurati nel rootfs. Per un'immagine completamente riproducibile servirà fissare anche una data di snapshot APT e produrre un artefatto rootfs versionato in CI. Il progetto non dichiara ancora di distribuire quell'immagine precompilata.
 
+## Prima configurazione
+
+Al primo avvio, se il rootfs Debian o il profilo desktop non sono ancora validi, il launcher mostra una procedura guidata con avanzamento del download, verifica SHA-256, estrazione e installazione dei pacchetti desktop. Il pannello log raccoglie gli eventi del provisioning e l'output della sessione APT.
+
+Il download usa una percentuale determinata quando il server comunica la dimensione dell'archivio; l'estrazione mostra un avanzamento stimato dai byte dell'archivio consumati. Se un download o un'estrazione viene interrotto, l'archivio parziale non viene usato come rootfs valido e l'operazione può essere ripetuta.
+
+Dagli avvii successivi, il launcher verifica rootfs ARM64, marker del profilo LXQt, comando startlxqt, window manager xfwm4 e dati XKB. Se sono tutti presenti, nasconde il pannello di installazione, salta download ed estrazione e avvia direttamente Debian.
+
 ## Backend grafico e desktop environment
 
 Lorie fornisce il server X11 e l'integrazione con le superfici Android. LXQt o XFCE sono processi Debian avviati sopra DISPLAY=:0 con dbus-run-session. Il server non installa né seleziona un desktop environment: questa responsabilità appartiene al profilo Debian.

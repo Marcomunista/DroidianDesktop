@@ -7,6 +7,7 @@ import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -20,7 +21,24 @@ import java.nio.file.Paths
 object RootfsExtractor {
     data class Result(val files: Int, val directories: Int, val links: Int, val skippedSpecial: Int)
 
-    fun extract(archive: File, destination: File, stripComponents: Int = 0): Result {
+    /** Approximate extraction progress based on bytes consumed from the compressed archive. */
+    data class Progress(
+        val entriesProcessed: Int,
+        val bytesRead: Long,
+        val totalBytes: Long,
+        val complete: Boolean = false
+    ) {
+        val fraction: Float
+            get() = if (complete) 1f else if (totalBytes <= 0L) 0f else
+                (bytesRead.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 0.99f)
+    }
+
+    fun extract(
+        archive: File,
+        destination: File,
+        stripComponents: Int = 0,
+        onProgress: (Progress) -> Unit = {}
+    ): Result {
         require(stripComponents >= 0) { "stripComponents non può essere negativo." }
         require(archive.isFile && archive.length() > 0) { "Archivio non valido." }
         if (destination.exists()) destination.deleteRecursively()
@@ -34,12 +52,20 @@ object RootfsExtractor {
         var directories = 0
         var links = 0
         var skipped = 0
+        var entriesProcessed = 0
+        var lastReportedBytes = 0L
 
         try {
-            openTar(archive).use { tar ->
+            val (tar, countedInput) = openTar(archive)
+            tar.use {
                 while (true) {
                     val entry = tar.nextTarEntry ?: break
-                    val output = safePath(root, entry.name, stripComponents) ?: continue
+                    entriesProcessed++
+                    val output = safePath(root, entry.name, stripComponents)
+                    if (output == null) {
+                        onProgress(Progress(entriesProcessed, countedInput.bytesRead, archive.length()))
+                        continue
+                    }
                     if (output == root && !entry.isDirectory) error("Voce root non valida nell'archivio: ${entry.name}")
                     when {
                         entry.isDirectory -> {
@@ -77,6 +103,10 @@ object RootfsExtractor {
                                     if (read < 0) error("Archivio troncato durante ${entry.name}")
                                     out.write(buffer, 0, read)
                                     remaining -= read
+                                    if (countedInput.bytesRead - lastReportedBytes >= 512 * 1024L) {
+                                        lastReportedBytes = countedInput.bytesRead
+                                        onProgress(Progress(entriesProcessed, countedInput.bytesRead, archive.length()))
+                                    }
                                 }
                             }
                             runCatching { Os.chmod(output.toString(), entry.mode and 0xfff) }
@@ -84,6 +114,7 @@ object RootfsExtractor {
                         }
                         else -> skipped++
                     }
+                    onProgress(Progress(entriesProcessed, countedInput.bytesRead, archive.length()))
                 }
             }
 
@@ -104,6 +135,7 @@ object RootfsExtractor {
             pendingDirectoryModes.sortedByDescending { it.first.nameCount }.forEach { (path, mode) ->
                 runCatching { Os.chmod(path.toString(), mode) }
             }
+            onProgress(Progress(entriesProcessed, archive.length(), archive.length(), complete = true))
             return Result(files, directories, links, skipped)
         } catch (e: Exception) {
             destination.deleteRecursively()
@@ -124,8 +156,31 @@ object RootfsExtractor {
         return result
     }
 
-    private fun openTar(file: File): TarArchiveInputStream {
-        val buffered = BufferedInputStream(FileInputStream(file))
+    private data class OpenTar(
+        val stream: TarArchiveInputStream,
+        val countedInput: CountingInputStream
+    )
+
+    private class CountingInputStream(input: InputStream) : FilterInputStream(input) {
+        var bytesRead: Long = 0
+            private set
+
+        override fun read(): Int {
+            val value = super.read()
+            if (value >= 0) bytesRead++
+            return value
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            val count = `in`.read(buffer, offset, length)
+            if (count > 0) bytesRead += count
+            return count
+        }
+    }
+
+    private fun openTar(file: File): OpenTar {
+        val counted = CountingInputStream(FileInputStream(file))
+        val buffered = BufferedInputStream(counted)
         buffered.mark(8)
         val magic = ByteArray(6)
         val count = buffered.read(magic)
@@ -137,6 +192,6 @@ object RootfsExtractor {
                 XZCompressorInputStream(buffered)
             else -> buffered
         }
-        return TarArchiveInputStream(decoded)
+        return OpenTar(TarArchiveInputStream(decoded), counted)
     }
 }
