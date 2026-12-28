@@ -19,7 +19,7 @@ import java.util.concurrent.Executors
 /** Rootless Debian session running under the app-bundled PRoot binary on a real PTY. */
 class ProotSession(context: Context) {
     private val app = context.applicationContext
-    private val rootfs = File(app.filesDir, "debian-rootfs")
+    private val rootfs = File(app.filesDir, "debian-trixie-rootfs")
     private val sharedDir = File(app.filesDir, "shared").apply { mkdirs() }
     private val nativeDir = File(app.applicationInfo.nativeLibraryDir)
     private val proot = File(nativeDir, "libproot.so")
