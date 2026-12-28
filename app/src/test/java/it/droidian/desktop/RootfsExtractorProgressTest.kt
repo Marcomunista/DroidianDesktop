@@ -54,7 +54,12 @@ class RootfsExtractorProgressTest {
         val archive = File(temp, "invalid.tar")
         val destination = File(temp, "rootfs")
         try {
-            archive.writeText("not a tar archive")
+            TarArchiveOutputStream(FileOutputStream(archive)).use { tar ->
+                val entry = TarArchiveEntry("../escape")
+                entry.size = 0
+                tar.putArchiveEntry(entry)
+                tar.closeArchiveEntry()
+            }
             val result = runCatching {
                 RootfsExtractor.extract(archive, destination, onProgress = {})
             }
