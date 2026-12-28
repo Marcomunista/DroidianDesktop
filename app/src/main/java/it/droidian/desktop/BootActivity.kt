@@ -54,6 +54,7 @@ class BootActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch {
+            var activeSession: ProotSession? = null
             try {
                 val root = File(filesDir, "debian-rootfs")
                 var validation = withContext(Dispatchers.IO) { RootfsValidator.validate(root) }
@@ -66,26 +67,33 @@ class BootActivity : ComponentActivity() {
 
                 status = "Avvio della sessione Linux…"
                 val current = ProotSession(this@BootActivity)
+                activeSession = current
                 retainedSession = current
                 val service = Intent(this@BootActivity, LinuxSessionService::class.java)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
                 current.start()
 
-                status = "Preparazione del desktop grafico…"
-                current.prepareDesktop()
+                val desktop = DesktopEnvironment.DEFAULT
+                status = "Preparazione del profilo ${desktop.displayName}…"
+                current.prepareDesktop(desktop)
                 val (tmpDir, xkbRoot) = current.lorieServerPaths()
                 val xServer = Intent().setClassName(packageName, "com.termux.x11.LorieServerService")
-                    .putExtra("droidian.lorie.tmp", tmpDir)
-                    .putExtra("droidian.lorie.xkb", xkbRoot)
+                    .putExtra(com.termux.x11.LorieServerService.EXTRA_TMP_DIR, tmpDir)
+                    .putExtra(com.termux.x11.LorieServerService.EXTRA_XKB_ROOT, xkbRoot)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(xServer) else startService(xServer)
 
-                // Let the service register its Binder endpoint before the native client connects.
-                delay(500)
+                status = "Attesa del server grafico X11…"
+                LorieServerReadiness.await(current, tmpDir)
+
+                // Connect the Android display client only after the actual X11 socket exists.
                 startActivity(Intent().setClassName(packageName, "com.termux.x11.MainActivity"))
-                current.startDesktopSession()
+                delay(300)
+                status = "Avvio di ${desktop.displayName}…"
+                current.startDesktopSession(desktop)
                 finish()
             } catch (error: Exception) {
                 status = "Avvio non riuscito: ${error.message ?: error.javaClass.simpleName}"
+                activeSession?.stop()
                 stopService(Intent(this@BootActivity, LinuxSessionService::class.java))
                 stopService(Intent().setClassName(packageName, "com.termux.x11.LorieServerService"))
             }
