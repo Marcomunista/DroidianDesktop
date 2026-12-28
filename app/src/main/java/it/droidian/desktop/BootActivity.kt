@@ -86,7 +86,12 @@ class BootActivity : ComponentActivity() {
                         Text("Droidian Desktop", style = MaterialTheme.typography.headlineMedium)
                         Text(status, style = MaterialTheme.typography.bodyMedium)
                         if (showProvisioningDetails) {
-                            if (progressIndeterminate) {
+                            if (canRetry) {
+                                Text(
+                                    "Procedura interrotta. Consulta il log e riprova.",
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            } else if (progressIndeterminate) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth())
                             } else {
                                 LinearProgressIndicator(
