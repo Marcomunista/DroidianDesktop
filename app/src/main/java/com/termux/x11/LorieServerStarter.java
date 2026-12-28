@@ -28,6 +28,17 @@ public final class LorieServerStarter {
         if (!xkb.isDirectory())
             throw new IllegalStateException("Debian XKB data is missing: " + xkb);
 
+        // A previous Android/Lorie process may have died without cleaning up
+        // its Unix socket. This process has no server yet (checked above), so
+        // stale endpoint files must not be mistaken for a ready server.
+        File socketDir = new File(tmp, ".X11-unix");
+        File staleSocket = new File(socketDir, "X0");
+        File staleLock = new File(tmp, ".X0-lock");
+        if (staleSocket.exists() && !staleSocket.delete())
+            throw new IllegalStateException("Cannot remove stale X11 socket: " + staleSocket);
+        if (staleLock.exists() && !staleLock.delete())
+            throw new IllegalStateException("Cannot remove stale X11 lock: " + staleLock);
+
         System.loadLibrary("pty");
         System.loadLibrary("Xlorie");
         if (!setServerEnvironment(tmp.getAbsolutePath(), xkb.getAbsolutePath()))

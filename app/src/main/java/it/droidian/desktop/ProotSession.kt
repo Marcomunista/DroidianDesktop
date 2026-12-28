@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.os.Process
-import android.util.Base64
 import android.os.ParcelFileDescriptor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -119,21 +118,31 @@ class ProotSession(context: Context) {
     }
 
 
-    /** Install a native X11 desktop in Debian without VNC or user-entered shell commands. */
-    suspend fun prepareDesktop() {
-        val markerPrefix = "DROIDIAN_XFCE_READY_"
+    /**
+     * Install a versioned Debian desktop profile. Its package set is independent
+     * from the Android-side Lorie server and is installed only once per profile version.
+     */
+    suspend fun prepareDesktop(environment: DesktopEnvironment = DesktopEnvironment.DEFAULT) {
+        val markerPrefix = "DROIDIAN_PROFILE_READY_"
         val markerSuffix = java.util.UUID.randomUUID().toString().replace("-", "")
         val marker = markerPrefix + markerSuffix
+        val packages = environment.packages.joinToString(" ")
+        val profileMarker = environment.installationMarker
+        val commandChecks = (listOf(environment.sessionCommand) + environment.requiredCommands)
+            .joinToString(" && ") { "command -v $it >/dev/null 2>&1" }
 
-        // The PTY echoes commands typed into the interactive shell. Keep the
-        // full marker out of the command text so only printf's actual result
-        // can satisfy the completion check.
+        // The PTY echoes commands. Keep the complete random marker out of the
+        // submitted command; only the shell's printf result can satisfy this wait.
         send(
             "export DEBIAN_FRONTEND=noninteractive; " +
-                "tag='$markerPrefix'; suffix='$markerSuffix'; " +
-                "if ! command -v startxfce4 >/dev/null 2>&1 || [ ! -d /usr/share/X11/xkb ]; then " +
-                "apt-get update && apt-get install -y xfce4 dbus-x11 xkb-data fonts-dejavu-core xterm; " +
-                "fi; result=\$?; printf '\\n%s%s:%s\\n' \$tag \$suffix \$result"
+                "tag='$markerPrefix'; suffix='$markerSuffix'; profile='$profileMarker'; " +
+                "if [ -f \"\$profile\" ] && $commandChecks && [ -d /usr/share/X11/xkb ]; then " +
+                "result=0; " +
+                "else if apt-get update && apt-get install -y --no-install-recommends $packages && " +
+                "$commandChecks && [ -d /usr/share/X11/xkb ] && " +
+                "mkdir -p /var/lib/droidian-desktop/profiles && touch \"\$profile\"; then " +
+                "result=0; else result=\$?; fi; fi; " +
+                "printf '\\n%s%s:%s\\n' \$tag \$suffix \$result"
         )
         val outputAtCompletion = withTimeout(20 * 60 * 1000L) {
             output.first { text ->
@@ -144,7 +153,8 @@ class ProotSession(context: Context) {
             .lastOrNull { it.trim().startsWith("$marker:") }
         val result = resultLine?.substringAfter("$marker:")?.trim()?.toIntOrNull()
         check(result == 0) {
-            "Preparazione XFCE/XKB non riuscita (codice " + (result ?: "sconosciuto") + ")."
+            "Preparazione " + environment.displayName + "/XKB non riuscita (codice " +
+                (result ?: "sconosciuto") + ")."
         }
     }
 
@@ -156,12 +166,14 @@ class ProotSession(context: Context) {
         return tmp.absolutePath to xkb.absolutePath
     }
 
-    /** Start XFCE on the embedded X server's local display socket. */
-    fun startDesktopSession() {
+    /** Start the selected desktop profile on the embedded X server's local display socket. */
+    fun startDesktopSession(environment: DesktopEnvironment = DesktopEnvironment.DEFAULT) {
         send(
             "for i in {1..90}; do [ -S /tmp/.X11-unix/X0 ] && break; sleep 1; done; " +
                 "if [ ! -S /tmp/.X11-unix/X0 ]; then echo 'Droidian: server X11 non disponibile.'; exit 1; fi; " +
-                "export DISPLAY=:0; exec dbus-run-session -- startxfce4"
+                "umask 077; mkdir -p /tmp/runtime-droidian; chmod 700 /tmp/runtime-droidian; " +
+                "export XDG_RUNTIME_DIR=/tmp/runtime-droidian XDG_SESSION_TYPE=x11 DISPLAY=:0; " +
+                "exec dbus-run-session -- ${environment.sessionCommand}"
         )
     }
 
