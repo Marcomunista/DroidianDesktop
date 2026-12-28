@@ -235,6 +235,43 @@ class BootActivity : ComponentActivity() {
         }
     }
 
+    private fun isDesktopProfileReady(root: File, desktop: DesktopEnvironment): Boolean {
+        if (!RootfsValidator.validate(root).valid) return false
+        val marker = File(root, desktop.installationMarker.removePrefix("/"))
+        val xkb = File(root, "usr/share/X11/xkb")
+        if (!marker.isFile || !xkb.isDirectory) return false
+        val commands = listOf(desktop.sessionCommand) + desktop.requiredCommands
+        return commands.all { command ->
+            listOf("usr/bin", "usr/sbin", "bin", "sbin").any { directory ->
+                File(root, "$directory/$command").exists()
+            }
+        }
+    }
+
+    private fun setProvisioningState(
+        message: String,
+        fraction: Float?,
+        indeterminate: Boolean,
+        logMessage: String? = null
+    ) {
+        runOnUiThread {
+            status = message
+            progressIndeterminate = indeterminate
+            if (fraction != null) progress = fraction.coerceIn(0f, 1f)
+            if (logMessage != null) appendLogLine(logMessage)
+        }
+    }
+
+    private fun appendLog(message: String) {
+        runOnUiThread { appendLogLine(message) }
+    }
+
+    private fun appendLogLine(message: String) {
+        val timestamp = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+        logLines.add("$timestamp  $message")
+        while (logLines.size > 240) logLines.removeAt(0)
+    }
+
     private fun provisionRootfs(destination: File) {
         val rootDir = File(filesDir, "rootfs").apply { mkdirs() }
         val archive = File(rootDir, "debian-bookworm-arm64.tar.xz")
