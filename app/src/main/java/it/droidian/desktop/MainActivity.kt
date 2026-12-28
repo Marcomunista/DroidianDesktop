@@ -33,6 +33,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
@@ -111,21 +112,25 @@ class MainActivity : ComponentActivity() {
                                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
                                                     else startService(serviceIntent)
                                                     linuxSession.start()
-                                                    status = "Debian avviata. Installazione automatica dei componenti desktop…"
-                                                    linuxSession.prepareDesktop()
+                                                    val desktop = DesktopEnvironment.DEFAULT
+                                                    status = "Debian avviata. Preparazione del profilo ${desktop.displayName}…"
+                                                    linuxSession.prepareDesktop(desktop)
                                                     val (tmpDir, xkbRoot) = linuxSession.lorieServerPaths()
                                                     val lorieService = Intent().setClassName(
                                                         packageName, "com.termux.x11.LorieServerService"
-                                                    ).putExtra("droidian.lorie.tmp", tmpDir)
-                                                        .putExtra("droidian.lorie.xkb", xkbRoot)
+                                                    ).putExtra(com.termux.x11.LorieServerService.EXTRA_TMP_DIR, tmpDir)
+                                                        .putExtra(com.termux.x11.LorieServerService.EXTRA_XKB_ROOT, xkbRoot)
                                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(lorieService)
                                                     else startService(lorieService)
+                                                    status = "Attesa del server grafico X11…"
+                                                    LorieServerReadiness.await(linuxSession, tmpDir)
                                                     showTerminal = true
                                                     startActivity(
                                                         Intent().setClassName(packageName, "com.termux.x11.MainActivity")
                                                     )
-                                                    linuxSession.startDesktopSession()
-                                                    status = "Server X nativo avviato. Avvio della sessione XFCE…"
+                                                    delay(300)
+                                                    linuxSession.startDesktopSession(desktop)
+                                                    status = "Server X nativo avviato. Avvio di ${desktop.displayName}…"
                                                 } catch (e: Exception) {
                                                     stopService(Intent(this@MainActivity, LinuxSessionService::class.java))
                                                     stopService(Intent().setClassName(packageName, "com.termux.x11.LorieServerService"))
