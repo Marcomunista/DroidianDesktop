@@ -141,13 +141,30 @@ class BootActivity : ComponentActivity() {
         lifecycleScope.launch {
             var activeSession: ProotSession? = null
             try {
-                val root = File(filesDir, "debian-rootfs")
                 var validation = withContext(Dispatchers.IO) { RootfsValidator.validate(root) }
                 if (!validation.valid) {
-                    status = "Preparazione iniziale di Debian ARM64…"
+                    setProvisioningState(
+                        "Preparazione iniziale dell'immagine Debian ARM64…",
+                        0f,
+                        true,
+                        "Rootfs non trovato o non valido: avvio del download."
+                    )
                     withContext(Dispatchers.IO) { provisionRootfs(root) }
                     validation = withContext(Dispatchers.IO) { RootfsValidator.validate(root) }
                     check(validation.valid) { validation.message }
+                    setProvisioningState(
+                        "Immagine Debian estratta e verificata.",
+                        1f,
+                        false,
+                        "Rootfs ARM64 verificato: ${validation.message}"
+                    )
+                } else if (showProvisioningDetails) {
+                    setProvisioningState(
+                        "Debian presente. Controllo il profilo desktop…",
+                        1f,
+                        false,
+                        "Archivio rootfs già installato: download ed estrazione saltati."
+                    )
                 }
 
                 status = "Avvio della sessione Linux…"
@@ -158,28 +175,59 @@ class BootActivity : ComponentActivity() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
                 current.start()
 
-                val desktop = DesktopEnvironment.DEFAULT
-                status = "Preparazione del profilo ${desktop.displayName}…"
-                current.prepareDesktop(desktop)
-                val (tmpDir, xkbRoot) = current.lorieServerPaths()
-                val startupToken = LorieServerReadiness.newStartupToken()
-                val xServer = Intent().setClassName(packageName, "com.termux.x11.LorieServerService")
-                    .putExtra(com.termux.x11.LorieServerService.EXTRA_TMP_DIR, tmpDir)
-                    .putExtra(com.termux.x11.LorieServerService.EXTRA_XKB_ROOT, xkbRoot)
-                    .putExtra(com.termux.x11.LorieServerService.EXTRA_STARTUP_TOKEN, startupToken)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(xServer) else startService(xServer)
+                val terminalLogJob = launch {
+                    var consumed = 0
+                    current.output.collect { output ->
+                        if (showProvisioningDetails && output.length > consumed) {
+                            val fresh = output.substring(consumed)
+                            consumed = output.length
+                            fresh.lineSequence().map { it.trimEnd() }
+                                .filter { it.isNotBlank() }
+                                .forEach { appendLog(it.take(500)) }
+                        }
+                    }
+                }
+                try {
+                    val desktop = DesktopEnvironment.DEFAULT
+                    setProvisioningState(
+                        "Preparazione del profilo ${desktop.displayName}…",
+                        null,
+                        true,
+                        "Sessione Debian avviata. Verifica/installazione dei pacchetti desktop."
+                    )
+                    current.prepareDesktop(desktop)
+                    val (tmpDir, xkbRoot) = current.lorieServerPaths()
+                    val startupToken = LorieServerReadiness.newStartupToken()
+                    val xServer = Intent().setClassName(packageName, "com.termux.x11.LorieServerService")
+                        .putExtra(com.termux.x11.LorieServerService.EXTRA_TMP_DIR, tmpDir)
+                        .putExtra(com.termux.x11.LorieServerService.EXTRA_XKB_ROOT, xkbRoot)
+                        .putExtra(com.termux.x11.LorieServerService.EXTRA_STARTUP_TOKEN, startupToken)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(xServer) else startService(xServer)
 
-                status = "Attesa del server grafico X11…"
-                LorieServerReadiness.await(current, tmpDir, startupToken)
+                    setProvisioningState(
+                        "Attesa del server grafico X11…",
+                        null,
+                        true,
+                        "Profilo desktop pronto. Avvio del server grafico Lorie."
+                    )
+                    LorieServerReadiness.await(current, tmpDir, startupToken)
 
-                // Connect the Android display client only after the actual X11 socket exists.
-                startActivity(Intent().setClassName(packageName, "com.termux.x11.MainActivity"))
-                delay(300)
-                status = "Avvio di ${desktop.displayName}…"
-                current.startDesktopSession(desktop)
-                finish()
+                    // Connect the Android display client only after the actual X11 socket exists.
+                    startActivity(Intent().setClassName(packageName, "com.termux.x11.MainActivity"))
+                    delay(300)
+                    status = "Avvio di ${desktop.displayName}…"
+                    current.startDesktopSession(desktop)
+                    finish()
+                } finally {
+                    terminalLogJob.cancel()
+                }
             } catch (error: Exception) {
                 status = "Avvio non riuscito: ${error.message ?: error.javaClass.simpleName}"
+                showProvisioningDetails = true
+                showLogs = true
+                progressIndeterminate = false
+                canRetry = true
+                appendLog("ERRORE: ${error.message ?: error.javaClass.simpleName}")
                 activeSession?.stop()
                 stopService(Intent(this@BootActivity, LinuxSessionService::class.java))
                 stopService(Intent().setClassName(packageName, "com.termux.x11.LorieServerService"))
