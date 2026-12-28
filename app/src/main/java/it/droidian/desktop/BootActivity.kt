@@ -277,6 +277,13 @@ class BootActivity : ComponentActivity() {
         val archive = File(rootDir, "debian-bookworm-arm64.tar.xz")
         if (!archive.isFile || digest(archive) != ROOTFS_SHA256) {
             val partial = File(rootDir, "debian-bookworm-arm64.tar.xz.part")
+            partial.delete()
+            setProvisioningState(
+                "Download dell'immagine Debian Bookworm ARM64…",
+                0f,
+                false,
+                "Download da $ROOTFS_URL"
+            )
             val connection = (URL(ROOTFS_URL).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 20_000
                 readTimeout = 180_000
@@ -284,18 +291,102 @@ class BootActivity : ComponentActivity() {
                 requestMethod = "GET"
             }
             try {
-                check(connection.responseCode in 200..299) { "Download Debian: HTTP ${connection.responseCode}" }
-                connection.inputStream.buffered().use { input ->
-                    partial.outputStream().buffered().use { output -> input.copyTo(output) }
+                check(connection.responseCode in 200..299) {
+                    "Download Debian: HTTP ${connection.responseCode}"
                 }
+                val totalBytes = connection.contentLengthLong
+                var receivedBytes = 0L
+                var lastUiUpdate = 0L
+                connection.inputStream.buffered().use { input ->
+                    partial.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(128 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            receivedBytes += count
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - lastUiUpdate >= 400L || (totalBytes > 0 && receivedBytes >= totalBytes)) {
+                                lastUiUpdate = now
+                                val knownLength = totalBytes > 0
+                                val fraction = if (knownLength) {
+                                    (receivedBytes.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+                                } else null
+                                val receivedMb = receivedBytes / (1024.0 * 1024.0)
+                                val totalMb = if (knownLength) totalBytes / (1024.0 * 1024.0) else 0.0
+                                val message = if (knownLength) {
+                                    "Download Debian: %.1f / %.1f MB".format(Locale.getDefault(), receivedMb, totalMb)
+                                } else {
+                                    "Download Debian: %.1f MB ricevuti".format(Locale.getDefault(), receivedMb)
+                                }
+                                setProvisioningState(message, fraction, !knownLength)
+                            }
+                        }
+                    }
+                }
+                val receivedMb = receivedBytes / (1024.0 * 1024.0)
+                appendLog("Download completato: %.1f MB ricevuti.".format(Locale.getDefault(), receivedMb))
             } finally {
                 connection.disconnect()
             }
+
+            setProvisioningState(
+                "Verifica dell'immagine Debian (SHA-256)…",
+                null,
+                true,
+                "Controllo integrità dell'archivio scaricato."
+            )
             check(digest(partial) == ROOTFS_SHA256) { "Verifica SHA-256 del rootfs fallita." }
             if (archive.exists()) archive.delete()
             check(partial.renameTo(archive)) { "Impossibile salvare il rootfs Debian." }
+            appendLog("SHA-256 corretto. Archivio Debian verificato.")
+        } else {
+            setProvisioningState(
+                "Archivio Debian già presente. Avvio dell'estrazione…",
+                1f,
+                false,
+                "Archivio già scaricato e SHA-256 verificato: riutilizzo il file locale."
+            )
         }
-        RootfsExtractor.extract(archive, destination, stripComponents = 1)
+
+        setProvisioningState(
+            "Estrazione dell'immagine Debian…",
+            0f,
+            false,
+            "Estrazione del rootfs nell'area privata dell'app."
+        )
+        var lastUiUpdate = 0L
+        var lastLoggedEntryBucket = 0
+        val extraction = RootfsExtractor.extract(archive, destination, stripComponents = 1) { extractionProgress ->
+            val now = SystemClock.elapsedRealtime()
+            val bucket = extractionProgress.entriesProcessed / 500
+            if (now - lastUiUpdate >= 400L || bucket > lastLoggedEntryBucket) {
+                lastUiUpdate = now
+                if (bucket > lastLoggedEntryBucket) {
+                    lastLoggedEntryBucket = bucket
+                    appendLog("${extractionProgress.entriesProcessed} voci estratte…")
+                }
+                setProvisioningState(
+                    "Estrazione Debian: ${extractionProgress.entriesProcessed} voci elaborate",
+                    extractionProgress.fraction,
+                    false
+                )
+            }
+        }
+        setProvisioningState(
+            "Verifica del rootfs Debian ARM64…",
+            null,
+            true,
+            "Estrazione completata: ${extraction.files} file, ${extraction.directories} directory, ${extraction.links} link."
+        )
+        val validation = RootfsValidator.validate(destination)
+        check(validation.valid) { validation.message }
+        setProvisioningState(
+            "Immagine Debian pronta.",
+            1f,
+            false,
+            "Verifica completata: ${validation.message}"
+        )
     }
 
     private fun digest(file: File): String {
