@@ -9,6 +9,7 @@ enum class DesktopEnvironment(
     val id: String,
     val displayName: String,
     val sessionCommand: String,
+    val requiredCommands: List<String>,
     val packages: List<String>,
     val profileVersion: Int = 1,
 ) {
@@ -16,6 +17,7 @@ enum class DesktopEnvironment(
         id = "lxqt",
         displayName = "LXQt",
         sessionCommand = "startlxqt",
+        requiredCommands = listOf("xfwm4"),
         packages = listOf(
             "lxqt-core",
             "xfwm4",
@@ -29,6 +31,7 @@ enum class DesktopEnvironment(
         id = "xfce",
         displayName = "XFCE",
         sessionCommand = "startxfce4",
+        requiredCommands = listOf("xfwm4"),
         packages = listOf(
             "xfce4",
             "dbus-x11",
