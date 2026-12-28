@@ -1,50 +1,60 @@
 # Droidian Desktop
 
-Droidian Desktop esegue Debian ARM64 su Android senza richiedere root Android. L'obiettivo del progetto è offrire un'esperienza Linux utilizzabile sia sul display del telefono sia su un monitor esterno, mantenendo Android come sistema principale.
+Droidian Desktop esegue Debian Bookworm ARM64 su Android senza richiedere root Android. Il percorso corrente usa PRoot come livello di compatibilità userspace e Lorie/Termux:X11 come backend grafico nativo Android.
 
-## Architettura attuale
+## Architettura
 
-- Debian Bookworm ARM64 installata nell'area privata dell'app, con verifica SHA-256 dell'archivio iniziale.
-- PRoot ARM64 compilato dai sorgenti upstream con Android NDK; binario e loader inclusi nell'APK.
+- Base Debian Bookworm ARM64 scaricata dal rilascio termux/proot-distro v4.7.0 e verificata tramite SHA-256 prima dell'estrazione.
+- Runtime PRoot ARM64 compilato dai sorgenti con Android NDK; binario e loader inclusi nell'APK.
 - Bash avviato tramite PTY nativo.
-- LinuxSessionService con notifica foreground e partial wake lock per mantenere la sessione attiva mentre l'interfaccia è in background.
-- Server X11 nativo basato sull'integrazione Termux:X11/Lorie incorporata nel progetto, avviato in un processo Android separato (:lorie).
-- Avvio automatico da BootActivity: verifica/preparazione Debian, avvio della sessione PRoot, avvio del server X11 e lancio del client desktop.
-- Preparazione di XFCE e dei componenti necessari dentro Debian.
-- Condivisione documentale tramite Android Storage Access Framework e mount/bind in Debian su /mnt/shared; la sincronizzazione attuale è manuale.
-- Diagnostica EGL/OpenGL e dei nodi grafici Android per raccogliere informazioni reali sul dispositivo.
+- Mount PRoot espliciti per /dev, /proc, /sys, /dev/urandom e /mnt/shared.
+- Servizio Android LinuxSessionService con notifica foreground e partial wake lock.
+- Server X11 Lorie in un processo Android separato (:lorie), indipendente dal desktop environment.
+- Client Android Lorie aperto soltanto dopo che il socket X11 Unix è effettivamente comparso.
+- Profili desktop Debian distinti dal backend grafico: LXQt è il profilo predefinito; XFCE rimane un profilo alternativo.
+- Condivisione documentale tramite Android Storage Access Framework e mount su /mnt/shared; la sincronizzazione è manuale.
 
-## Stato dell'integrazione desktop
+## Rootfs e profili desktop
 
-Il percorso di avvio automatico usa il server X11 nativo Lorie, non il vecchio percorso VNC/noVNC. Le classi VNC rimaste nel progetto sono legacy e non costituiscono il percorso principale di avvio.
+Il progetto non crea un container LXC. Mantiene un root filesystem Debian nell'area privata dell'app e lo esegue tramite PRoot. Il rootfs base è identificato dall'URL di rilascio e dal suo SHA-256, entrambi versionati in BootActivity.
 
-L'integrazione Lorie è incorporata come libreria Android e include il processo server separato. La compilazione dell'APK deve comunque essere verificata dalla CI: l'ultimo run disponibile prima delle modifiche falliva durante il merge del manifest perché l'attributo android:exported di com.termux.x11.MainActivity era in conflitto con il manifest della libreria. La correzione è applicata nel branch di lavoro.
+I pacchetti desktop sono definiti in DesktopEnvironment.kt. Ogni profilo ha un ID e una versione; dopo un'installazione riuscita l'app crea un marker in /var/lib/droidian-desktop/profiles/. Alle successive aperture verifica marker, comando di sessione e dati XKB, evitando di eseguire apt-get ad ogni avvio. Per cambiare la composizione di un profilo occorre incrementare profileVersion.
 
-## Obiettivi e verifiche ancora necessari
+Il manifest dei pacchetti rende ripetibile la scelta delle dipendenze, ma non garantisce ancora build bit-per-bit identiche: le versioni dei pacchetti arrivano dai repository Debian Bookworm configurati nel rootfs. Per un'immagine completamente riproducibile servirà fissare anche una data di snapshot APT e produrre un artefatto rootfs versionato in CI. Il progetto non dichiara ancora di distribuire quell'immagine precompilata.
 
-- Verificare installazione pulita, avvio e stabilità su Nothing Phone (3a) Lite con Android 16.
-- Verificare input touch, tastiera fisica, mouse, rotazione e ricreazione dell'Activity senza interrompere Debian.
-- Verificare l'uscita su monitor esterno: rilevamento del display, risoluzione, densità e comportamento quando il monitor viene collegato o scollegato.
-- Integrare una vera modalità desktop esterna. Il supporto di Android a display secondari dipende dal dispositivo, dalla versione del sistema e dal collegamento; il mirroring non equivale a un display esteso.
-- Verificare la condivisione file e migliorare la sincronizzazione.
-- Misurare il renderer EGL effettivo e le prestazioni. La presenza di PRoot e di X11 non implica automaticamente accelerazione GPU; mantenere un fallback software.
-- Verificare audio, USB e altre periferiche, che dipendono dalle API Android e dalle possibilità di accesso non-root.
-- Gestire in modo affidabile ripresa, arresto esplicito e riavvio del servizio Linux.
+## Backend grafico e desktop environment
 
-Il root simulato da PRoot (-0) non concede privilegi root ad Android e non permette di aggirare SELinux o le autorizzazioni del sistema.
+Lorie fornisce il server X11 e l'integrazione con le superfici Android. LXQt o XFCE sono processi Debian avviati sopra DISPLAY=:0 con dbus-run-session. Il server non installa né seleziona un desktop environment: questa responsabilità appartiene al profilo Debian.
+
+Il launcher attende il socket /tmp/.X11-unix/X0 prima di aprire il client Android. Se il server fallisce, il servizio scrive una diagnostica in .droidian-lorie-error dentro TMPDIR, che viene mostrata dal launcher.
+
+## Stato e verifiche
+
+- Il profilo LXQt è il predefinito per il display del telefono.
+- XFCE è mantenuto come alternativa tecnica; non è esposta ancora una selezione nell'interfaccia utente.
+- La CI compila PRoot per ARM64 e x86_64, crea l'APK, esegue test unitari e verifica l'allineamento nativo a 16 KB.
+- Lo smoke test dell'emulatore Android è separato dalla build: un test di avvio riuscito non equivale a una verifica grafica sul Nothing Phone.
+- Restano da verificare su Nothing Phone (3a) Lite: touch, tastiera, mouse, rotazione, durata della sessione, rendering GPU, audio e comportamento dopo la sospensione.
+
+Il -0 di PRoot simula UID 0 soltanto nel filesystem Linux. Non concede root Android, non disabilita SELinux e non fornisce automaticamente namespace o cgroup.
+
+## Perché non LXC (ancora)
+
+LXC richiede funzionalità kernel e privilegi che un'app Android ordinaria non può presumere di avere: namespace, cgroup, mount e policy SELinux compatibili. Il codice attuale non implementa LXC e non deve descriversi come container privilegiato. Un eventuale backend LXC dovrà essere preceduto da una verifica non-root delle capability e delle policy effettive del dispositivo; PRoot resta il percorso supportato finché questa prova non esiste.
 
 ## Build locale
 
-Requisiti: JDK 17, Android SDK 36, Android NDK 29.0.14206865, CMake 3.31.6, Bash, curl, tar, patch, sha256sum.
+Requisiti: JDK 17, Android SDK 36, Android NDK 29.0.14206865, CMake 3.31.6, Bash, curl, tar, patch e sha256sum.
 
-```bash
+~~~bash
 sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.31.6"
-ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865" ABIS=arm64-v8a bash scripts/proot/build.sh
+ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865" ABIS="arm64-v8a x86_64" bash scripts/proot/build.sh
 gradle :app:assembleDebug
-```
+gradle :app:testDebugUnitTest
+~~~
 
-La CI compila le librerie native e l'APK ed esegue test automatici. Un APK non va considerato pronto per l'uso quotidiano finché build, test e prova sul dispositivo reale non sono riusciti.
+L'APK è da considerare sperimentale finché la sessione desktop non è stata provata sul dispositivo reale.
 
 ## Licenze
 
-Il progetto è GPL-3.0-or-later. Vedere LICENSE e THIRD_PARTY_NOTICES.md per PRoot, talloc e codice di terze parti.
+Il progetto è GPL-3.0-or-later. Vedere LICENSE e THIRD_PARTY_NOTICES.md per PRoot, talloc e componenti di terze parti.
