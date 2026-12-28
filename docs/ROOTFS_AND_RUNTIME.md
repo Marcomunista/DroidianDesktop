@@ -22,7 +22,7 @@ This gives us a repeatable, testable provisioning recipe without putting hundred
 
 DesktopEnvironment describes Debian-side software only:
 
-- LXQt is the default profile for a phone-sized screen. Its package set contains lxqt-core, Openbox, D-Bus/X11, XKB data and terminal tools.
+- LXQt is the default profile for a phone-sized screen. Its package set contains lxqt-core, XFWM4, D-Bus/X11, XKB data and terminal tools.
 - XFCE is retained as a fallback profile.
 
 The profile does not start or configure Lorie. It only installs Debian packages and supplies the session command (startlxqt or startxfce4).
