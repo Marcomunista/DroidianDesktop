@@ -128,13 +128,15 @@ class ProotSession(context: Context) {
         val marker = markerPrefix + markerSuffix
         val packages = environment.packages.joinToString(" ")
         val profileMarker = environment.installationMarker
+        val commandChecks = (listOf(environment.sessionCommand) + environment.requiredCommands)
+            .joinToString(" && ") { "command -v $it >/dev/null 2>&1" }
 
         // The PTY echoes commands. Keep the complete random marker out of the
         // submitted command; only the shell's printf result can satisfy this wait.
         send(
             "export DEBIAN_FRONTEND=noninteractive; " +
                 "tag='$markerPrefix'; suffix='$markerSuffix'; profile='$profileMarker'; " +
-                "if [ -f \"\$profile\" ] && command -v ${environment.sessionCommand} >/dev/null 2>&1 && [ -d /usr/share/X11/xkb ]; then " +
+                "if [ -f \"\$profile\" ] && $commandChecks && [ -d /usr/share/X11/xkb ]; then " +
                 "result=0; " +
                 "else if apt-get update && apt-get install -y --no-install-recommends $packages && " +
                 "command -v ${environment.sessionCommand} >/dev/null 2>&1 && [ -d /usr/share/X11/xkb ] && " +
