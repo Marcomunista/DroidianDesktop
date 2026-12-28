@@ -159,31 +159,7 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
           emulator-boot-timeout: 1200
           disable-animations: true
-          script: |
-            mkdir -p artifacts
-            adb logcat -c
-            adb logcat -v threadtime > artifacts/arm64-emulator-logcat.txt &
-            LOGCAT_PID=$!
-            set +e
-            adb install -r artifacts/apks/app-debug.apk
-            INSTALL_APP=$?
-            if [ "$INSTALL_APP" -eq 0 ]; then
-              adb install -r artifacts/apks/app-debug-androidTest.apk
-              INSTALL_TEST=$?
-            else
-              INSTALL_TEST=1
-            fi
-            if [ "$INSTALL_APP" -eq 0 ] && [ "$INSTALL_TEST" -eq 0 ]; then
-              adb shell am instrument -w -r it.droidian.desktop.test/androidx.test.runner.AndroidJUnitRunner
-              RESULT=$?
-            else
-              RESULT=1
-            fi
-            adb shell dumpsys activity activities > artifacts/activities.txt 2>&1 || true
-            adb shell ps -A > artifacts/processes.txt 2>&1 || true
-            kill "$LOGCAT_PID" 2>/dev/null
-            wait "$LOGCAT_PID" 2>/dev/null
-            exit "$RESULT"
+          script: bash .github/scripts/android-emulator-smoke.sh
 
       - name: Upload emulator diagnostics
         if: always()
