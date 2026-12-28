@@ -431,18 +431,21 @@ private fun LinuxTerminalPanel(session: ProotSession, onExit: () -> Unit) {
                     try {
                         // Installa i componenti desktop in Debian senza richiedere
                         // all'utente di impartire comandi Bash.
-                        session.prepareDesktop()
+                        val desktop = DesktopEnvironment.DEFAULT
+                        session.prepareDesktop(desktop)
                         val (tmpDir, xkbRoot) = session.lorieServerPaths()
                         val serverIntent = Intent(context, com.termux.x11.LorieServerService::class.java)
                             .putExtra(com.termux.x11.LorieServerService.EXTRA_TMP_DIR, tmpDir)
                             .putExtra(com.termux.x11.LorieServerService.EXTRA_XKB_ROOT, xkbRoot)
                         ContextCompat.startForegroundService(context, serverIntent)
+                        LorieServerReadiness.await(session, tmpDir)
 
-                        // Apri l'host Android nativo upstream: non usare più WebView/noVNC.
+                        // Apri l'host Android nativo solo quando il server X11 è pronto.
                         context.startActivity(
                             Intent().setClassName(context.packageName, "com.termux.x11.MainActivity")
                         )
-                        session.startDesktopSession()
+                        delay(300)
+                        session.startDesktopSession(desktop)
                     } catch (error: Exception) {
                         desktopError = error.message ?: error.javaClass.simpleName
                     } finally {
