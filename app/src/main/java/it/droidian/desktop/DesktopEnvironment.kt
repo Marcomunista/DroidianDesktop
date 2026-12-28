@@ -23,7 +23,6 @@ enum class DesktopEnvironment(
             "xkb-data",
             "fonts-dejavu-core",
             "qterminal",
-            "xterm",
         ),
     ),
     XFCE(
