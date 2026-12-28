@@ -171,7 +171,9 @@ class ProotSession(context: Context) {
         send(
             "for i in {1..90}; do [ -S /tmp/.X11-unix/X0 ] && break; sleep 1; done; " +
                 "if [ ! -S /tmp/.X11-unix/X0 ]; then echo 'Droidian: server X11 non disponibile.'; exit 1; fi; " +
-                "export DISPLAY=:0; exec dbus-run-session -- ${environment.sessionCommand}"
+                "umask 077; mkdir -p /tmp/runtime-droidian; chmod 700 /tmp/runtime-droidian; " +
+                "export XDG_RUNTIME_DIR=/tmp/runtime-droidian XDG_SESSION_TYPE=x11 DISPLAY=:0; " +
+                "exec dbus-run-session -- ${environment.sessionCommand}"
         )
     }
 
