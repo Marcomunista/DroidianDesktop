@@ -77,13 +77,15 @@ class BootActivity : ComponentActivity() {
                 status = "Preparazione del profilo ${desktop.displayName}…"
                 current.prepareDesktop(desktop)
                 val (tmpDir, xkbRoot) = current.lorieServerPaths()
+                val startupToken = LorieServerReadiness.newStartupToken()
                 val xServer = Intent().setClassName(packageName, "com.termux.x11.LorieServerService")
                     .putExtra(com.termux.x11.LorieServerService.EXTRA_TMP_DIR, tmpDir)
                     .putExtra(com.termux.x11.LorieServerService.EXTRA_XKB_ROOT, xkbRoot)
+                    .putExtra(com.termux.x11.LorieServerService.EXTRA_STARTUP_TOKEN, startupToken)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(xServer) else startService(xServer)
 
                 status = "Attesa del server grafico X11…"
-                LorieServerReadiness.await(current, tmpDir)
+                LorieServerReadiness.await(current, tmpDir, startupToken)
 
                 // Connect the Android display client only after the actual X11 socket exists.
                 startActivity(Intent().setClassName(packageName, "com.termux.x11.MainActivity"))
