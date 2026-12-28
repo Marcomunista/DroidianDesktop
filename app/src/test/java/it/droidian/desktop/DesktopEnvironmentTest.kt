@@ -44,4 +44,13 @@ class DesktopEnvironmentTest {
         assertEquals("startxfce4", DesktopEnvironment.XFCE.sessionCommand)
         assertTrue(DesktopEnvironment.XFCE.packages.contains("xfce4"))
     }
+    @Test
+    fun lorieStartupTokensAreUniqueAndSafeForPrivateMarkerFiles() {
+        val tokens = List(100) { LorieServerReadiness.newStartupToken() }
+        assertEquals(100, tokens.distinct().size)
+        tokens.forEach { token ->
+            assertTrue(token.matches(Regex("[a-f0-9]{32}")))
+        }
+    }
+
 }
