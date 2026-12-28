@@ -18,10 +18,12 @@ import java.nio.charset.StandardCharsets;
 public final class LorieServerService extends Service {
     public static final String EXTRA_TMP_DIR = "droidian.lorie.tmp";
     public static final String EXTRA_XKB_ROOT = "droidian.lorie.xkb";
+    public static final String EXTRA_STARTUP_TOKEN = "droidian.lorie.startup_token";
     public static final String ACTION_STOP = "it.droidian.desktop.action.STOP_LORIE";
     private static final String CHANNEL = "droidian-lorie";
     private static final int NOTIFICATION_ID = 43;
     private String tmpDirForDiagnostics;
+    private String startupTokenForDiagnostics;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -48,12 +50,19 @@ public final class LorieServerService extends Service {
         try {
             String tmp = intent == null ? null : intent.getStringExtra(EXTRA_TMP_DIR);
             String xkb = intent == null ? null : intent.getStringExtra(EXTRA_XKB_ROOT);
+            String token = intent == null ? null : intent.getStringExtra(EXTRA_STARTUP_TOKEN);
+            if (token == null || !token.matches("[a-f0-9]{32}"))
+                throw new IllegalArgumentException("Invalid Lorie startup token.");
             tmpDirForDiagnostics = tmp;
-            clearStartError(tmp);
+            startupTokenForDiagnostics = token;
+            clearStartupState(tmp, token);
             LorieServerStarter.start(this, tmp, xkb);
+            // This per-attempt acknowledgement prevents old socket/error files from
+            // being mistaken for the result of the current service start request.
+            writeStartupState(tmp, ".droidian-lorie-started-", token, "");
         } catch (Throwable error) {
             Log.e("DroidianLorie", "Unable to start embedded X server", error);
-            writeStartError(tmpDirForDiagnostics, error);
+            writeStartError(tmpDirForDiagnostics, startupTokenForDiagnostics, error);
             getSharedPreferences("droidian-lorie", MODE_PRIVATE).edit()
                     .putString("last_error", error.toString()).apply();
             stopSelf(startId);
@@ -61,27 +70,39 @@ public final class LorieServerService extends Service {
         return START_NOT_STICKY;
     }
 
-    private static File startErrorFile(String tmpDir) {
-        if (tmpDir == null || tmpDir.trim().isEmpty()) return null;
-        return new File(tmpDir, ".droidian-lorie-error");
+    private static File startupStateFile(String tmpDir, String prefix, String token) {
+        if (tmpDir == null || tmpDir.trim().isEmpty() || token == null) return null;
+        return new File(tmpDir, prefix + token);
     }
 
-    private static void clearStartError(String tmpDir) {
-        File errorFile = startErrorFile(tmpDir);
-        if (errorFile != null && errorFile.exists() && !errorFile.delete())
-            Log.w("DroidianLorie", "Could not remove stale X11 startup error file");
+    private static void clearStartupState(String tmpDir, String token) {
+        deleteIfPresent(startupStateFile(tmpDir, ".droidian-lorie-started-", token));
+        deleteIfPresent(startupStateFile(tmpDir, ".droidian-lorie-error-", token));
     }
 
-    private static void writeStartError(String tmpDir, Throwable error) {
-        File errorFile = startErrorFile(tmpDir);
-        if (errorFile == null) return;
+    private static void deleteIfPresent(File file) {
+        if (file != null && file.exists() && !file.delete())
+            throw new IllegalStateException("Cannot clear Lorie startup state: " + file);
+    }
+
+    private static void writeStartupState(String tmpDir, String prefix, String token, String value) {
+        File stateFile = startupStateFile(tmpDir, prefix, token);
+        if (stateFile == null) throw new IllegalArgumentException("Missing Lorie startup TMPDIR.");
         try {
-            File parent = errorFile.getParentFile();
+            File parent = stateFile.getParentFile();
             if (parent != null && !parent.isDirectory() && !parent.mkdirs())
                 throw new IllegalStateException("Cannot create Lorie diagnostic directory " + parent);
-            try (FileOutputStream output = new FileOutputStream(errorFile, false)) {
-                output.write(String.valueOf(error).getBytes(StandardCharsets.UTF_8));
+            try (FileOutputStream output = new FileOutputStream(stateFile, false)) {
+                output.write(value.getBytes(StandardCharsets.UTF_8));
             }
+        } catch (Exception error) {
+            throw new IllegalStateException("Cannot write Lorie startup state: " + stateFile, error);
+        }
+    }
+
+    private static void writeStartError(String tmpDir, String token, Throwable error) {
+        try {
+            writeStartupState(tmpDir, ".droidian-lorie-error-", token, String.valueOf(error));
         } catch (Exception writeError) {
             Log.e("DroidianLorie", "Could not write X11 startup diagnostic", writeError);
         }
