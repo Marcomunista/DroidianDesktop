@@ -116,14 +116,16 @@ class MainActivity : ComponentActivity() {
                                                     status = "Debian avviata. Preparazione del profilo ${desktop.displayName}…"
                                                     linuxSession.prepareDesktop(desktop)
                                                     val (tmpDir, xkbRoot) = linuxSession.lorieServerPaths()
+                                                    val startupToken = LorieServerReadiness.newStartupToken()
                                                     val lorieService = Intent().setClassName(
                                                         packageName, "com.termux.x11.LorieServerService"
                                                     ).putExtra(com.termux.x11.LorieServerService.EXTRA_TMP_DIR, tmpDir)
                                                         .putExtra(com.termux.x11.LorieServerService.EXTRA_XKB_ROOT, xkbRoot)
+                                                        .putExtra(com.termux.x11.LorieServerService.EXTRA_STARTUP_TOKEN, startupToken)
                                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(lorieService)
                                                     else startService(lorieService)
                                                     status = "Attesa del server grafico X11…"
-                                                    LorieServerReadiness.await(linuxSession, tmpDir)
+                                                    LorieServerReadiness.await(linuxSession, tmpDir, startupToken)
                                                     showTerminal = true
                                                     startActivity(
                                                         Intent().setClassName(packageName, "com.termux.x11.MainActivity")
@@ -434,11 +436,13 @@ private fun LinuxTerminalPanel(session: ProotSession, onExit: () -> Unit) {
                         val desktop = DesktopEnvironment.DEFAULT
                         session.prepareDesktop(desktop)
                         val (tmpDir, xkbRoot) = session.lorieServerPaths()
+                        val startupToken = LorieServerReadiness.newStartupToken()
                         val serverIntent = Intent(context, com.termux.x11.LorieServerService::class.java)
                             .putExtra(com.termux.x11.LorieServerService.EXTRA_TMP_DIR, tmpDir)
                             .putExtra(com.termux.x11.LorieServerService.EXTRA_XKB_ROOT, xkbRoot)
+                            .putExtra(com.termux.x11.LorieServerService.EXTRA_STARTUP_TOKEN, startupToken)
                         ContextCompat.startForegroundService(context, serverIntent)
-                        LorieServerReadiness.await(session, tmpDir)
+                        LorieServerReadiness.await(session, tmpDir, startupToken)
 
                         // Apri l'host Android nativo solo quando il server X11 è pronto.
                         context.startActivity(
