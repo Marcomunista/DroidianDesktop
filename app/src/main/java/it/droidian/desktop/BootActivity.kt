@@ -61,7 +61,7 @@ class BootActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = File(filesDir, "debian-rootfs")
+        val root = File(filesDir, "debian-trixie-rootfs")
         val desktopAlreadyReady = isDesktopProfileReady(root, DesktopEnvironment.DEFAULT)
         showProvisioningDetails = !desktopAlreadyReady
         if (desktopAlreadyReady) {
@@ -69,7 +69,7 @@ class BootActivity : ComponentActivity() {
             progress = 1f
             progressIndeterminate = false
         } else {
-            appendLogLine("Prima configurazione: controllo dell'immagine Debian Bookworm ARM64.")
+            appendLogLine("Prima configurazione: controllo dell'immagine Debian 13 Trixie ARM64.")
             appendLogLine("I log di download, verifica, estrazione e installazione desktop appariranno qui.")
         }
 
@@ -278,12 +278,12 @@ class BootActivity : ComponentActivity() {
 
     private fun provisionRootfs(destination: File) {
         val rootDir = File(filesDir, "rootfs").apply { mkdirs() }
-        val archive = File(rootDir, "debian-bookworm-arm64.tar.xz")
+        val archive = File(rootDir, "debian-trixie-arm64.tar.xz")
         if (!archive.isFile || digest(archive) != ROOTFS_SHA256) {
-            val partial = File(rootDir, "debian-bookworm-arm64.tar.xz.part")
+            val partial = File(rootDir, "debian-trixie-arm64.tar.xz.part")
             partial.delete()
             setProvisioningState(
-                "Download dell'immagine Debian Bookworm ARM64…",
+                "Download dell'immagine Debian 13 Trixie ARM64…",
                 0f,
                 false,
                 "Download da $ROOTFS_URL"
@@ -357,7 +357,7 @@ class BootActivity : ComponentActivity() {
             "Estrazione dell'immagine Debian…",
             0f,
             false,
-            "Estrazione del rootfs nell'area privata dell'app."
+            "Estrazione del rootfs Debian 13 Trixie nell'area privata dell'app."
         )
         var lastUiUpdate = 0L
         var lastLoggedEntryBucket = 0
@@ -385,6 +385,10 @@ class BootActivity : ComponentActivity() {
         )
         val validation = RootfsValidator.validate(destination)
         check(validation.valid) { validation.message }
+        val osRelease = File(destination, "etc/os-release")
+        check(osRelease.isFile && osRelease.readText().lineSequence().any { it.trim() == "VERSION_CODENAME=trixie" }) {
+            "The extracted rootfs is not Debian 13 Trixie."
+        }
         setProvisioningState(
             "Immagine Debian pronta.",
             1f,
@@ -409,7 +413,7 @@ class BootActivity : ComponentActivity() {
     companion object {
         @Volatile private var retainedSession: ProotSession? = null
 
-        private const val ROOTFS_URL = "https://github.com/termux/proot-distro/releases/download/v4.7.0/debian-bookworm-aarch64-pd-v4.7.0.tar.xz"
-        private const val ROOTFS_SHA256 = "4baa32280cc70b67e2c650777c1d974349f0cdf23afaabc305ad3bc6182b8df8"
+        private const val ROOTFS_URL = "https://github.com/termux/proot-distro/releases/download/v4.29.0/debian-trixie-aarch64-pd-v4.29.0.tar.xz"
+        private const val ROOTFS_SHA256 = "3834a11cbc6496935760bdc20cca7e2c25724d0cd8f5e4926da8fd5ca1857918"
     }
 }
