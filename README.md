@@ -1,10 +1,10 @@
 # Droidian Desktop
 
-Droidian Desktop esegue Debian Bookworm ARM64 su Android senza richiedere root Android. Il percorso corrente usa PRoot come livello di compatibilità userspace e Lorie/Termux:X11 come backend grafico nativo Android.
+Droidian Desktop esegue Debian 13 Trixie ARM64 su Android senza richiedere root Android. Il percorso corrente usa PRoot come livello di compatibilità userspace e Lorie/Termux:X11 come backend grafico nativo Android.
 
 ## Architettura
 
-- Base Debian Bookworm ARM64 scaricata dal rilascio termux/proot-distro v4.7.0 e verificata tramite SHA-256 prima dell'estrazione.
+- Base Debian 13 Trixie ARM64 scaricata dal rilascio termux/proot-distro v4.29.0 e verificata tramite SHA-256 prima dell'estrazione.
 - Runtime PRoot ARM64 compilato dai sorgenti con Android NDK; binario e loader inclusi nell'APK.
 - Bash avviato tramite PTY nativo.
 - Mount PRoot espliciti per /dev, /proc, /sys, /dev/urandom e /mnt/shared.
@@ -20,7 +20,7 @@ Il progetto non crea un container LXC. Mantiene un root filesystem Debian nell'a
 
 I pacchetti desktop sono definiti in DesktopEnvironment.kt. Ogni profilo ha un ID e una versione; dopo un'installazione riuscita l'app crea un marker in /var/lib/droidian-desktop/profiles/. Alle successive aperture verifica marker, comando di sessione e dati XKB, evitando di eseguire apt-get ad ogni avvio. Per cambiare la composizione di un profilo occorre incrementare profileVersion.
 
-Il manifest dei pacchetti rende ripetibile la scelta delle dipendenze, ma non garantisce ancora build bit-per-bit identiche: le versioni dei pacchetti arrivano dai repository Debian Bookworm configurati nel rootfs. Per un'immagine completamente riproducibile servirà fissare anche una data di snapshot APT e produrre un artefatto rootfs versionato in CI. Il progetto non dichiara ancora di distribuire quell'immagine precompilata.
+Il manifest dei pacchetti rende ripetibile la scelta delle dipendenze, ma non garantisce ancora build bit-per-bit identiche: le versioni dei pacchetti arrivano dai repository Debian Trixie configurati nel rootfs. Per un'immagine completamente riproducibile servirà fissare anche una data di snapshot APT e produrre un artefatto rootfs versionato in CI. Il progetto non dichiara ancora di distribuire quell'immagine precompilata.
 
 ## Prima configurazione
 
