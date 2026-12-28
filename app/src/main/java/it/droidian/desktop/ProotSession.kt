@@ -121,20 +121,30 @@ class ProotSession(context: Context) {
 
     /** Install a native X11 desktop in Debian without VNC or user-entered shell commands. */
     suspend fun prepareDesktop() {
-        val marker = "DROIDIAN_XFCE_READY_" + java.util.UUID.randomUUID().toString().replace("-", "")
+        val markerPrefix = "DROIDIAN_XFCE_READY_"
+        val markerSuffix = java.util.UUID.randomUUID().toString().replace("-", "")
+        val marker = markerPrefix + markerSuffix
+
+        // The PTY echoes commands typed into the interactive shell. Keep the
+        // full marker out of the command text so only printf's actual result
+        // can satisfy the completion check.
         send(
             "export DEBIAN_FRONTEND=noninteractive; " +
+                "tag='$markerPrefix'; suffix='$markerSuffix'; " +
                 "if ! command -v startxfce4 >/dev/null 2>&1 || [ ! -d /usr/share/X11/xkb ]; then " +
                 "apt-get update && apt-get install -y xfce4 dbus-x11 xkb-data fonts-dejavu-core xterm; " +
-                "fi; result=\$?; echo $marker:\$result"
+                "fi; result=\$?; printf '\\n%s%s:%s\\n' \$tag \$suffix \$result"
         )
         val outputAtCompletion = withTimeout(20 * 60 * 1000L) {
-            output.first { it.contains(marker) }
+            output.first { text ->
+                text.lineSequence().any { it.trim().startsWith("$marker:") }
+            }
         }
-        val resultLine = outputAtCompletion.lineSequence().lastOrNull { it.contains(marker) }
+        val resultLine = outputAtCompletion.lineSequence()
+            .lastOrNull { it.trim().startsWith("$marker:") }
         val result = resultLine?.substringAfter("$marker:")?.trim()?.toIntOrNull()
         check(result == 0) {
-            "Preparazione XFCE/XKB non riuscita (codice ${result ?: "sconosciuto"})."
+            "Preparazione XFCE/XKB non riuscita (codice " + (result ?: "sconosciuto") + ")."
         }
     }
 
