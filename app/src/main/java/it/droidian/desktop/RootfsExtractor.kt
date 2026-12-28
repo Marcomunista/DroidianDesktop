@@ -22,9 +22,14 @@ object RootfsExtractor {
     data class Result(val files: Int, val directories: Int, val links: Int, val skippedSpecial: Int)
 
     /** Approximate extraction progress based on bytes consumed from the compressed archive. */
-    data class Progress(val entriesProcessed: Int, val bytesRead: Long, val totalBytes: Long) {
+    data class Progress(
+        val entriesProcessed: Int,
+        val bytesRead: Long,
+        val totalBytes: Long,
+        val complete: Boolean = false
+    ) {
         val fraction: Float
-            get() = if (totalBytes <= 0L) 0f else
+            get() = if (complete) 1f else if (totalBytes <= 0L) 0f else
                 (bytesRead.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 0.99f)
     }
 
@@ -130,7 +135,7 @@ object RootfsExtractor {
             pendingDirectoryModes.sortedByDescending { it.first.nameCount }.forEach { (path, mode) ->
                 runCatching { Os.chmod(path.toString(), mode) }
             }
-            onProgress(Progress(entriesProcessed, archive.length(), archive.length()))
+            onProgress(Progress(entriesProcessed, archive.length(), archive.length(), complete = true))
             return Result(files, directories, links, skipped)
         } catch (e: Exception) {
             destination.deleteRecursively()
