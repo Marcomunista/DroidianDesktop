@@ -17,7 +17,7 @@ class DesktopEnvironmentTest {
     fun lxqtProfileContainsItsOwnDesktopAndSharedX11Requirements() {
         val packages = DesktopEnvironment.LXQT.packages
         assertTrue(packages.contains("lxqt-core"))
-        assertTrue(packages.contains("openbox"))
+        assertTrue(packages.contains("xfwm4"))
         assertTrue(packages.contains("dbus-x11"))
         assertTrue(packages.contains("xkb-data"))
         assertFalse(packages.contains("xfce4"))
