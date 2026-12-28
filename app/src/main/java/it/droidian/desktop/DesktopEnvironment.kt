@@ -18,7 +18,7 @@ enum class DesktopEnvironment(
         sessionCommand = "startlxqt",
         packages = listOf(
             "lxqt-core",
-            "openbox",
+            "xfwm4",
             "dbus-x11",
             "xkb-data",
             "fonts-dejavu-core",
