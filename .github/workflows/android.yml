@@ -148,12 +148,16 @@ jobs:
 
       - name: Android x86_64 launcher smoke test
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub-hosted Linux runners do not expose KVM; explicitly allow QEMU TCG.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_2
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
+          emulator-boot-timeout: 1200
           disable-animations: true
           script: |
             mkdir -p artifacts
@@ -189,8 +193,8 @@ jobs:
           path: artifacts/
           if-no-files-found: ignore
 
-      - name: Publish APK after Android emulator smoke test
-        if: success()
+      - name: Publish APK artifact (also retain it if emulator smoke test fails)
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: droidian-desktop-debug
