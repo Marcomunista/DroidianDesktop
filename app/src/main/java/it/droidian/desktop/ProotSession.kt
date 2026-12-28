@@ -139,7 +139,7 @@ class ProotSession(context: Context) {
                 "if [ -f \"\$profile\" ] && $commandChecks && [ -d /usr/share/X11/xkb ]; then " +
                 "result=0; " +
                 "else if apt-get update && apt-get install -y --no-install-recommends $packages && " +
-                "command -v ${environment.sessionCommand} >/dev/null 2>&1 && [ -d /usr/share/X11/xkb ] && " +
+                "$commandChecks && [ -d /usr/share/X11/xkb ] && " +
                 "mkdir -p /var/lib/droidian-desktop/profiles && touch \"\$profile\"; then " +
                 "result=0; else result=\$?; fi; fi; " +
                 "printf '\\n%s%s:%s\\n' \$tag \$suffix \$result"
