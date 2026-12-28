@@ -32,6 +32,10 @@ class DesktopEnvironmentTest {
             assertTrue(profile.installationMarker.endsWith("${profile.id}-v${profile.profileVersion}"))
             assertTrue(profile.packages.isNotEmpty())
             assertTrue(profile.sessionCommand.matches(Regex("[a-z0-9-]+")))
+            assertTrue(profile.requiredCommands.isNotEmpty())
+            profile.requiredCommands.forEach { command ->
+                assertTrue(command.matches(Regex("[a-z0-9-]+")))
+            }
         }
     }
 
