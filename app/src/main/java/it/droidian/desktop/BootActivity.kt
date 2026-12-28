@@ -63,17 +63,77 @@ class BootActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val root = File(filesDir, "debian-rootfs")
+        val desktopAlreadyReady = isDesktopProfileReady(root, DesktopEnvironment.DEFAULT)
+        showProvisioningDetails = !desktopAlreadyReady
+        if (desktopAlreadyReady) {
+            status = "Debian verificata. Avvio diretto della sessione…"
+            progress = 1f
+            progressIndeterminate = false
+        } else {
+            appendLogLine("Prima configurazione: controllo dell'immagine Debian Bookworm ARM64.")
+            appendLogLine("I log di download, verifica, estrazione e installazione desktop appariranno qui.")
+        }
+
         setContent {
+            val logScroll = rememberScrollState()
+            LaunchedEffect(logLines.size) { logScroll.animateScrollTo(logScroll.maxValue) }
             MaterialTheme {
                 Surface(Modifier.fillMaxSize()) {
                     Column(
-                        Modifier.fillMaxSize().padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        Modifier.fillMaxSize().padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalAlignment = Alignment.Start
                     ) {
-                        CircularProgressIndicator()
-                        Text("Droidian Desktop", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 24.dp))
-                        Text(status, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
+                        Text("Droidian Desktop", style = MaterialTheme.typography.headlineMedium)
+                        Text(status, style = MaterialTheme.typography.bodyMedium)
+                        if (showProvisioningDetails) {
+                            if (progressIndeterminate) {
+                                LinearProgressIndicator(Modifier.fillMaxWidth())
+                            } else {
+                                LinearProgressIndicator(
+                                    progress = { progress.coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text(
+                                    "${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Log installazione", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick = { showLogs = !showLogs }) {
+                                    Text(if (showLogs) "Nascondi" else "Mostra")
+                                }
+                            }
+                            if (showLogs) {
+                                Card(Modifier.fillMaxWidth().weight(1f, fill = true)) {
+                                    Column(
+                                        Modifier.fillMaxSize().verticalScroll(logScroll).padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        logLines.forEach { line ->
+                                            Text(
+                                                line,
+                                                fontFamily = FontFamily.Monospace,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                        }
+                        if (canRetry) {
+                            Button(onClick = { recreate() }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Riprova")
+                            }
+                        }
                     }
                 }
             }
