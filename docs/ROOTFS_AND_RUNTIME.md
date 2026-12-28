@@ -2,7 +2,7 @@
 
 ## What runs today
 
-The app keeps an ARM64 Debian Bookworm root filesystem under its private files directory. PRoot launches Debian's Bash on a native Android PTY and bind-mounts the Android-provided /dev, /proc and /sys views plus the app's shared folder.
+The app keeps an ARM64 Debian 13 Trixie root filesystem under its private files directory. PRoot launches Debian's Bash on a native Android PTY and bind-mounts the Android-provided /dev, /proc and /sys views plus the app's shared folder.
 
 This is a rootless userspace environment, not an LXC container. PRoot translates filesystem and process behavior; it does not create Linux namespaces, grant Android root, or bypass SELinux.
 
@@ -16,7 +16,7 @@ Desktop packages are installed as a separate versioned profile. DesktopEnvironme
 
 At startup the app checks the marker, the expected session executable and the XKB data directory. It only runs apt-get when one of those checks fails. Increment the profile version whenever its package list or provisioning behavior changes.
 
-This gives us a repeatable, testable provisioning recipe without putting hundreds of megabytes of preinstalled desktop packages in the APK. It is not yet a byte-for-byte reproducible rootfs image: APT still resolves package versions from the configured Bookworm repository. The next step for bit-reproducible images is to select a Debian snapshot timestamp, lock package versions, and build/export a versioned rootfs artifact in CI.
+This gives us a repeatable, testable provisioning recipe without putting hundreds of megabytes of preinstalled desktop packages in the APK. It is not yet a byte-for-byte reproducible rootfs image: APT still resolves package versions from the configured Trixie repository. The next step for bit-reproducible images is to select a Debian snapshot timestamp, lock package versions, and build/export a versioned rootfs artifact in CI.
 
 ## Desktop profile boundary
 
